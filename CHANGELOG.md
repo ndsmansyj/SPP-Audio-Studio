@@ -2,6 +2,14 @@
 
 This file tracks public, user-facing changes. Internal RC test notes and handoff documents are intentionally kept out of the public project tree.
 
+## 1.0.5 — 2026-12-08 (macOS)
+
+### macOS
+- Upgrade default reference-audio ASR model to `mlx-community/whisper-large-v3-turbo-q4` (~442 MB, 4-bit MLX), prioritizing ModelScope in `auto` mode with pinned Hugging Face mirror/official fallback and full backward compatibility for existing `whisper-turbo` (`weights.safetensors`) installs.
+- Harden ASR subprocess transcription with structured `ASR_JSON=` output parsing, explicit empty-speech and 300s timeout error messages, and `condition_on_previous_text=False`.
+- Automatically convert `.ncm` files via built-in `format_converter` and transcode non-standard audio/video containers (`.m4a`, `.aac`, `.mp4`, `.mov`, `.opus`, etc.) to temporary WAV before vocal separation.
+- Display plain-language Chinese error messages in the macOS UI while preserving full sanitized error details and tracebacks for one-click copying and diagnostic reports.
+
 ## 1.0.4 — Windows 2026-11-06
 
 ### Windows
