@@ -83,8 +83,9 @@ QWEN_REPO = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit"
 QWEN_REVISION = "e7dd0585652209fa0d7783659aad4e8a324de11c"
 MEL_REPO = "becruily/mel-band-roformer-deux"
 MEL_REVISION = "2da74427d682a3df47a774378fc24d7a1a0cdaad"
-WHISPER_REPO = "mlx-community/whisper-large-v3-turbo"
-WHISPER_REVISION = "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
+WHISPER_REPO = "mlx-community/whisper-large-v3-turbo-q4"
+WHISPER_REVISION = "660c343bbf4e52ac257f0b7d952e5388e6f93bef"
+LEGACY_WHISPER_REVISION = "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
 HF_OFFICIAL = "https://huggingface.co"
 HF_MIRROR = "https://hf-mirror.com"
 MODELSCOPE_ENDPOINT = "https://modelscope.cn"
@@ -107,7 +108,8 @@ MEL_FILES = {
     "becruily_deux.ckpt": 435006815,
     "config_deux_becruily.yaml": 1175,
 }
-WHISPER_FILES = {"config.json": 268, "weights.safetensors": 1613977612}
+WHISPER_FILES = {"config.json": 341, "weights.npz": 463664664}
+LEGACY_WHISPER_FILES = {"config.json": 268, "weights.safetensors": 1613977612}
 
 QWEN_SHA256 = {
     "config.json": "b14fba6bfd391968876248b843b095696b0188187a3d774a3bddc32544d15627",
@@ -128,6 +130,10 @@ MEL_SHA256 = {
     "config_deux_becruily.yaml": "bb3ea9bce37ca96d63568490d5a92d7e41df3d7726788b6970c10d89eb62d902",
 }
 WHISPER_SHA256 = {
+    "config.json": "538e24557b8f9bc504700add5e7bbe32087c2353001ff563e64772ad4398671a",
+    "weights.npz": "862bbc832b05f3f4ec19dd632b701d61a6d3f5c7906360a10d72a79870642a80",
+}
+LEGACY_WHISPER_SHA256 = {
     "config.json": "b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379",
     "weights.safetensors": "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6",
 }
@@ -221,8 +227,27 @@ def locate_ffmpeg() -> Path | None:
     return None
 
 
+DIRECT_SEPARATOR_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".aiff", ".aif"}
+
+
 def prepare_separator_input(src: Path, tmp: Path) -> Path:
-    if src.suffix.lower() not in {".m4a", ".aac"}:
+    ext = src.suffix.lower()
+    if ext == ".ncm":
+        if not FORMAT_BIN.is_file():
+            raise RuntimeError(f"格式转换器不存在：{FORMAT_BIN}")
+        ncm_tmp = tmp / "ncm"
+        ncm_tmp.mkdir(parents=True, exist_ok=True)
+        proc = run_capture([str(FORMAT_BIN), str(src), "--out", str(ncm_tmp)])
+        produced = [
+            p for p in ncm_tmp.iterdir()
+            if p.is_file() and p.suffix.lower() in {".mp3", ".flac", ".wav"}
+        ]
+        if proc.returncode != 0 or not produced:
+            detail = (proc.stderr or proc.stdout or "转换器无输出").strip()[-1200:]
+            raise RuntimeError(f"NCM 格式转换失败：{detail}")
+        return produced[0]
+
+    if ext in DIRECT_SEPARATOR_EXTS:
         return src
 
     wav = tmp / "separator-input.wav"
@@ -250,7 +275,7 @@ def prepare_separator_input(src: Path, tmp: Path) -> Path:
         errors.append((proc.stderr or proc.stdout or "afconvert failed").strip()[-600:])
 
     detail = " | ".join(x for x in errors if x)
-    raise RuntimeError("M4A/AAC 解码失败" + (f"：{detail}" if detail else ""))
+    raise RuntimeError(f"音频解码失败（{ext or '未知格式'}）" + (f"：{detail}" if detail else ""))
 
 
 def cmd_doctor(_: argparse.Namespace) -> int:
@@ -276,8 +301,8 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         ),
         "mel_config": (mel_model_dir / "config_deux_becruily.yaml").is_file(),
         "mel_ffmpeg": locate_ffmpeg() is not None,
-        "asr_optional": bool(env["asr_runtime_installed"]) and _model_files_complete(
-            asr_model, WHISPER_FILES, WHISPER_SHA256, WHISPER_REVISION,
+        "asr_optional": bool(env["asr_runtime_installed"]) and _whisper_model_complete(
+            asr_model,
             verify_hashes=env["asr_model_source"] == "managed",
         ),
     }
@@ -392,6 +417,8 @@ def cmd_separate(args: argparse.Namespace) -> int:
         history_output = result.get("instrumental") or result.get("vocals") or str(out_dir)
         append_history("separate", str(src), history_output)
         return emit(result)
+    except Exception as e:
+        return emit({"ok": False, "error": str(e)}, 4)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -553,9 +580,15 @@ def resolve_environment() -> dict:
         asr_python, asr_python_source, asr_runtime_installed = PYTHON_CORE, "managed", True
     else:
         asr_python, asr_python_source, asr_runtime_installed = PYTHON_CORE, "missing", False
+    q4_asr_dir = MODEL_DIR / "whisper-turbo-q4"
+    legacy_asr_dir = MODEL_DIR / "whisper-turbo"
+    if _whisper_model_complete(q4_asr_dir, verify_hashes=False) or not _whisper_model_complete(legacy_asr_dir, verify_hashes=False):
+        default_asr_dir = q4_asr_dir
+    else:
+        default_asr_dir = legacy_asr_dir
     asr_model, asr_model_source = _pick_path(
         paths.get("asr_model"),
-        MODEL_DIR / "whisper-turbo",
+        default_asr_dir,
     )
 
     return {
@@ -639,6 +672,18 @@ def _model_files_complete(
     return True
 
 
+def _whisper_model_complete(folder: Path, verify_hashes: bool = False) -> bool:
+    if (folder / "weights.safetensors").exists():
+        return _model_files_complete(
+            folder, LEGACY_WHISPER_FILES, LEGACY_WHISPER_SHA256, LEGACY_WHISPER_REVISION,
+            verify_hashes=verify_hashes,
+        )
+    return _model_files_complete(
+        folder, WHISPER_FILES, WHISPER_SHA256, WHISPER_REVISION,
+        verify_hashes=verify_hashes,
+    )
+
+
 def cmd_model_status(_: argparse.Namespace) -> int:
     env = resolve_environment()
     qwen_model_path = Path(env["qwen_model"])
@@ -655,8 +700,8 @@ def cmd_model_status(_: argparse.Namespace) -> int:
                 "repo": WHISPER_REPO,
                 "path": str(env["asr_model"]),
                 "source": env["asr_model_source"],
-                "installed": _model_files_complete(
-                    Path(env["asr_model"]), WHISPER_FILES, WHISPER_SHA256, WHISPER_REVISION,
+                "installed": _whisper_model_complete(
+                    Path(env["asr_model"]),
                     verify_hashes=env["asr_model_source"] == "managed",
                 ),
             },
@@ -930,7 +975,7 @@ def _model_endpoint_order(model: str, source: str) -> list[str]:
     # Prefer revision-pinned Hugging Face URLs when explicitly requested.
     # ModelScope serves master rather than the pinned Hugging Face revision,
     # so it is only accepted after the existing per-file SHA-256 verification.
-    if model != "qwen":
+    if model not in {"qwen", "whisper"}:
         return _endpoint_order(source)
     if source == "official":
         return [HF_OFFICIAL, HF_MIRROR, MODELSCOPE_ENDPOINT]
@@ -1061,7 +1106,8 @@ def cmd_model_download(args: argparse.Namespace) -> int:
         endpoint_order = _model_endpoint_order("qwen", source)
     elif args.model == "whisper":
         repo, revision, files, hashes = WHISPER_REPO, WHISPER_REVISION, WHISPER_FILES, WHISPER_SHA256
-        target_dir = MODEL_DIR / "whisper-turbo"
+        target_dir = MODEL_DIR / "whisper-turbo-q4"
+        endpoint_order = _model_endpoint_order("whisper", source)
     else:
         repo, revision, files, hashes = MEL_REPO, MEL_REVISION, MEL_FILES, MEL_SHA256
         target_dir = MODEL_DIR / "Mel-Deux"

@@ -32,23 +32,37 @@ def transcribe(wav_path: Path) -> str:
     if not ASR_PY.is_file() or not ASR_MODEL.exists():
         raise RuntimeError("参考文本为空，但本机没有可用的 Whisper ASR；请填写参考文本。")
     script = (
-        "import sys\n"
+        "import json, sys\n"
         "import mlx_whisper\n"
         "r = mlx_whisper.transcribe(sys.argv[1], "
-        "path_or_hf_repo=sys.argv[2], language='zh')\n"
-        "print(r['text'].strip())\n"
+        "path_or_hf_repo=sys.argv[2], language='zh', condition_on_previous_text=False, verbose=False)\n"
+        "print('ASR_JSON=' + json.dumps({'text': (r.get('text') or '').strip()}, ensure_ascii=False))\n"
     )
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     if ASR_SITE:
         env["PYTHONPATH"] = ASR_SITE
-    proc = subprocess.run(
-        [str(ASR_PY), "-c", script, str(wav_path), str(ASR_MODEL)],
-        capture_output=True, text=True, env=env, timeout=300
-    )
+    try:
+        proc = subprocess.run(
+            [str(ASR_PY), "-c", script, str(wav_path), str(ASR_MODEL)],
+            capture_output=True, text=True, env=env, timeout=300
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("自动转写超时（超过 300 秒），请缩短参考音频或手动填写参考文本。") from exc
     if proc.returncode != 0:
         raise RuntimeError("转写失败：" + (proc.stderr or proc.stdout)[-500:])
-    return proc.stdout.strip()
+    marker = "ASR_JSON="
+    result_line = next((line for line in reversed(proc.stdout.splitlines()) if line.startswith(marker)), None)
+    if not result_line:
+        raise RuntimeError("自动转写未返回有效结果，请检查参考音频或手动填写参考文本。")
+    try:
+        payload = json.loads(result_line[len(marker):])
+    except ValueError as exc:
+        raise RuntimeError("自动转写输出解析失败，请检查参考音频或手动填写参考文本。") from exc
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise RuntimeError("自动转写未识别到有效语音，请检查参考音频或手动填写参考文本。")
+    return text
 
 
 def unique_path(path: Path) -> Path:

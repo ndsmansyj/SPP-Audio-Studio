@@ -36,6 +36,7 @@ struct TaskItem: Identifiable {
     let mode: String
     var status: String
     var detail: String
+    var rawError: String? = nil
     var outputPath: String?
 }
 struct VoiceTemplate: Identifiable, Hashable {
@@ -254,6 +255,50 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
         return env
     }
+    static func friendlyErrorMessage(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return "处理失败，请重试" }
+        let lower = trimmed.lowercased()
+
+        if lower.contains("format not recognised") || lower.contains("libsndfileerror") || lower.contains("error opening") {
+            return "不支持该音频格式或文件已损坏，请确认文件完整或先转为 WAV / MP3 / FLAC"
+        }
+        if trimmed.contains("NCM") && (trimmed.contains("转换失败") || trimmed.contains("格式转换器")) {
+            return "NCM 格式转换失败，请确认文件未损坏且内置转换器完整"
+        }
+        if trimmed.contains("音频解码失败") || trimmed.contains("M4A/AAC 解码失败") || lower.contains("invalid data found") {
+            return "音频解码失败，文件可能已损坏或编码不受支持"
+        }
+        if lower.contains("no space left on device") || lower.contains("enospc") {
+            return "磁盘空间不足，请清理存储空间后重试"
+        }
+        if lower.contains("permission denied") || lower.contains("operation not permitted") {
+            return "没有权限访问该文件或输出目录，请检查系统读写权限"
+        }
+        if lower.contains("out of memory") || lower.contains("cannot allocate memory") || (lower.contains("mps") && lower.contains("memory")) {
+            return "内存不足，请关闭其他占用较大的程序或缩短音频后重试"
+        }
+        if trimmed.contains("超时") || lower.contains("timed out") || lower.contains("curl=28") {
+            return "网络或处理超时，请检查网络连接或稍后重试"
+        }
+        if lower.contains("curl=6") || lower.contains("curl=7") || lower.contains("could not resolve host") || lower.contains("failed to connect") || lower.contains("connection reset") {
+            return "网络连接失败，请检查网络或在“模型与环境”中切换下载源"
+        }
+        if lower.contains("checksum=") || lower.contains("checksum_mismatch") || lower.contains("sha") {
+            return "模型文件校验未通过（下载不完整），请重新点击下载"
+        }
+        if lower.contains("no such file or directory") || trimmed.contains("文件不存在") {
+            return "找不到指定文件，文件可能已被移动或删除"
+        }
+        if lower.contains("ffmpeg") && (lower.contains("not found") || lower.contains("missing") || trimmed.contains("缺少") || trimmed.contains("不可用")) {
+            return "缺少 FFmpeg 解码组件，请在“模型与环境”中修复运行环境"
+        }
+        if trimmed.contains("Traceback (most recent call last)") || (trimmed.contains("\n") && trimmed.count > 100) {
+            return "处理失败，点击右侧复制按钮可复制完整报错详情"
+        }
+        return trimmed
+    }
+
     private func recordError(_ message: String, context: String) {
         let safe = logger.sanitize(message)
         logger.append("app.log", "error context=\(context) message=\(safe)")
@@ -340,11 +385,12 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
         throw WorkerError.message(message)
     }
 
-    private func mutateTask(_ id: UUID, status: String, detail: String, output: String? = nil) {
+    private func mutateTask(_ id: UUID, status: String, detail: String, rawError: String? = nil, output: String? = nil) {
         DispatchQueue.main.async {
             guard let index = self.tasks.firstIndex(where: { $0.id == id }) else { return }
             self.tasks[index].status = status
             self.tasks[index].detail = detail
+            if let rawError { self.tasks[index].rawError = rawError }
             if let output { self.tasks[index].outputPath = output }
         }
     }
@@ -379,10 +425,11 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.logger.append("app.log", "task done mode=\(mode.rawValue) ext=.\(url.pathExtension.lowercased())")
                     self.mutateTask(id, status: "完成", detail: "已完成", output: output)
                 } catch {
-                    let message = self.logger.sanitize(error.localizedDescription)
+                    let raw = self.logger.sanitize(error.localizedDescription)
+                    let friendly = AppState.friendlyErrorMessage(raw)
                     DispatchQueue.main.async { self.lastTaskSummary = summary + " · 失败" }
-                    self.recordError(message, context: "task \(mode.rawValue)")
-                    self.mutateTask(id, status: "失败", detail: message)
+                    self.recordError(raw, context: "task \(mode.rawValue)")
+                    self.mutateTask(id, status: "失败", detail: friendly, rawError: raw)
                 }
             }
         }
@@ -769,12 +816,13 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.lastVoiceOutput = output
                 }
             } catch {
-                let message = self.logger.sanitize(error.localizedDescription)
-                self.recordError(message, context: "task 声音克隆")
-                self.mutateTask(taskID, status: "失败", detail: message)
+                let raw = self.logger.sanitize(error.localizedDescription)
+                let friendly = AppState.friendlyErrorMessage(raw)
+                self.recordError(raw, context: "task 声音克隆")
+                self.mutateTask(taskID, status: "失败", detail: friendly, rawError: raw)
                 DispatchQueue.main.async {
                     self.voiceBusy = false
-                    self.voiceStatus = message
+                    self.voiceStatus = friendly
                 }
             }
         }
@@ -1643,12 +1691,12 @@ struct TaskListView: View {
                         Spacer()
                         if task.status == "失败" {
                             Button {
-                                state.copyErrorText(task.detail)
+                                state.copyErrorText(task.rawError ?? task.detail)
                             } label: {
                                 Image(systemName: "doc.on.doc")
                             }
                             .buttonStyle(.plain)
-                            .help("复制错误")
+                            .help("复制详细报错")
                         }
                         if task.outputPath != nil {
                             Button {
@@ -2246,7 +2294,7 @@ struct EnvironmentView: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("一键安装全部组件").font(AppUI.sectionTitle)
-                        Text("依次安装 Qwen、Mel 和 Whisper 的模型与运行环境；已安装的项目会跳过。约需 5 GB 模型空间。")
+                        Text("依次安装 Qwen、Mel 和 Whisper 的模型与运行环境；已安装的项目会跳过。约需 4 GB 模型空间。")
                             .font(AppUI.caption).foregroundStyle(.secondary)
                         if !state.batchProgress.isEmpty {
                             Text(state.batchProgress).font(AppUI.caption).foregroundStyle(.secondary)
@@ -2287,7 +2335,7 @@ struct EnvironmentView: View {
                         .pickerStyle(.menu)
                         .frame(width: 230)
 
-                        Text("Qwen 自动选 ModelScope，失败后回退至固定版本镜像／官方源")
+                        Text("Qwen / Whisper 自动选 ModelScope，失败后回退至固定版本镜像／官方源")
                             .font(AppUI.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -2318,9 +2366,9 @@ struct EnvironmentView: View {
 
                 modelCard(
                     kind: "whisper",
-                    title: "Whisper large-v3-turbo（可选）",
-                    subtitle: "临时参考音自动转写 · MLX",
-                    size: "约 1.5 GB",
+                    title: "Whisper large-v3-turbo Q4（可选）",
+                    subtitle: "临时参考音自动转写 · MLX 4-bit · 多源校验下载",
+                    size: "约 442 MB",
                     license: "模型条款见 Hugging Face",
                     installed: state.whisperInstalled,
                     source: state.whisperModelSource,
@@ -2588,7 +2636,7 @@ struct EnvironmentView: View {
         let models = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/SPP Audio Studio/Models", isDirectory: true)
         let folder = kind == "qwen" ? "Qwen3-TTS-12Hz-1.7B-Base-8bit"
-                   : (kind == "mel" ? "Mel-Deux" : "whisper-turbo")
+                   : (kind == "mel" ? "Mel-Deux" : "whisper-turbo-q4")
         return models.appendingPathComponent(folder, isDirectory: true)
     }
 
@@ -2619,9 +2667,9 @@ struct EnvironmentView: View {
             revision = "2da74427d682a3df47a774378fc24d7a1a0cdaad"
             paths = ["becruily_deux.ckpt", "config_deux_becruily.yaml"]
         default:
-            repo = "mlx-community/whisper-large-v3-turbo"
-            revision = "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
-            paths = ["weights.safetensors", "config.json"]
+            repo = "mlx-community/whisper-large-v3-turbo-q4"
+            revision = "660c343bbf4e52ac257f0b7d952e5388e6f93bef"
+            paths = ["weights.npz", "config.json"]
         }
         let selected = all ? paths : Array(paths.prefix(1))
         let text = selected.map { relative in
