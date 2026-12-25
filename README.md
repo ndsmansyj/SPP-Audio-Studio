@@ -8,7 +8,9 @@
 
 Windows · macOS ｜ 格式转换 · 人声分离 · 声音克隆
 
-**当前版本：Windows v1.0.4 · macOS v1.0.2**
+**本分支源码为 macOS 1.0.6（128）**
+
+可下载安装包为 Windows v1.0.4 和 macOS v1.0.5
 
 [下载 Windows v1.0.4](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4) · [项目入口](START-HERE.md) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/ndsmansyj/SPP-Audio-Studio/issues)
 
@@ -23,15 +25,27 @@ SPP Audio Studio 将音频格式转换、人声分离、声音克隆和试听集
 | 平台 | 版本与安装包 | 系统要求 |
 | --- | --- | --- |
 | **Windows x64** | [SPPAudioStudio-1.0.4-win-x64.zip](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.4/SPPAudioStudio-1.0.4-win-x64.zip) | Windows 10 / 11 x64；AI 功能使用受支持的 NVIDIA GPU |
-| **macOS** | [SPP-Audio-Studio-1.0.2.dmg](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.2/SPP-Audio-Studio-1.0.2.dmg) | Apple Silicon；macOS 14 或更高 |
+| **macOS** | [SPP-Audio-Studio-1.0.5.dmg](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.5/SPP-Audio-Studio-1.0.5.dmg) | Apple Silicon；macOS 14 或更高 |
 
-**[Windows Release 与 SHA-256 校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)** · [macOS v1.0.2](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.2)
+**[Windows Release 与 SHA-256 校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)** · [macOS v1.0.5](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.5)
 
 - **Windows：** 解压 ZIP 到独立文件夹，运行 `SPP Audio Studio.exe`。请勿只提取 EXE 或删除随附的 `app`、`worker`、`python-core` 文件夹。
 - **macOS：** 打开 DMG，将 App 拖入“应用程序”文件夹；如果系统提示无法验证开发者，可在“系统设置 → 隐私与安全性”确认打开。
 - **旧版本升级：** Windows 使用新版独立文件夹；macOS 可覆盖旧版应用。存放在用户数据目录的模型、模板和历史记录会保留。Windows 便携模型存储用户请保留旧目录，在「模型与环境」中链接原有模型文件夹；旧目录的 `out/` 输出也请保留。
 
 普通用户无需自行安装系统 Python、Homebrew 或 Xcode。AI 功能首次运行时，进入软件的**「模型与环境」**安装所需的模型和运行环境。
+
+## macOS 1.0.6（128）更新重点
+
+- **达芬奇配音**　按 ⌘6 进入工作台，从时间线选中片段、当前片段或 I/O 范围取音。编辑文案后可一次生成 1–5 个候选，试听后再导入项目。切换标签会保留草稿。
+- **录音与试听**　可用麦克风录制参考音，在波形上查看音频，分别试听分离后的人声和伴奏。格式转换与人声分离各自保留文件列表。
+- **故障排查**　后台任务或达芬奇连接失败时，界面会提示具体原因。在「模型与环境」的「诊断与日志」中可打开日志文件夹，查看经过脱敏的错误详情。
+
+### 首次使用
+
+- 安装到「应用程序」后打开 Studio。首次使用声音克隆，请录制或选择已获授权的参考音。此版不附带示例录音，升级会保留已有模板。
+- 点击「达芬奇」自动安装用户级脚本。把指针移到旁边的「！」查看用法。需要支持本地外部脚本的 DaVinci Resolve Studio，「选中片段」需要 21.0.4 或更高版本。
+- 详见[脚本入口、权限与连接排查](docs/resolve-integration.md)。本版使用临时签名，未经 Apple 公证。
 
 ## 功能
 
@@ -50,8 +64,6 @@ SPP Audio Studio 将音频格式转换、人声分离、声音克隆和试听集
 - 切换或回滚失败时保留恢复文件，继续保护模型、声音模板与历史记录。
 - 新增真实 Windows 目录占用测试，并从完整发布包验证 ASR 安装、受阻后的保留与恢复。
 - 保留 1.0.3 的 WinUI 启动、FFmpeg 探测和诊断修复。
-
-macOS 当前正式版本仍为 v1.0.2，下载与安装方式见上表。
 
 **模型与 Runtime 是两类不同数据。** Windows 的“模型存储位置”只控制模型文件，不会迁移 CUDA / PyTorch Runtime。若 C 盘空间不足，请检查 Runtime 和系统盘的实际剩余空间。macOS 使用 MLX 8-bit Qwen 权重，Windows 使用不同的 CUDA 版本模型，两者不能直接互换。
 

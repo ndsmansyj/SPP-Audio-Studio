@@ -36,14 +36,6 @@ MEL_REGISTRY_NAME = "Roformer Model: Mel-Band RoFormer Deux by becruily"
 MEL_CONFIG = "config_deux_becruily.yaml"
 BRIDGE = Path(__file__).with_name("qwen_bridge.py")
 MEL_BRIDGE = Path(__file__).with_name("mel_bridge.py")
-_RESOURCE_ROOT = Path(__file__).resolve().parent.parent
-_default_voice_env = os.environ.get("SPP_DEFAULT_VOICE_DIR")
-if _default_voice_env:
-    DEFAULT_VOICE_DIR = Path(_default_voice_env).expanduser()
-else:
-    bundled_default_voice = _RESOURCE_ROOT / "default_voice"
-    source_default_voice = _RESOURCE_ROOT / "assets" / "default_voice"
-    DEFAULT_VOICE_DIR = bundled_default_voice if bundled_default_voice.is_dir() else source_default_voice
 PYTHON_CORE = Path(os.environ.get("SPP_PYTHON_CORE", sys.executable)).expanduser()
 QWEN_RUNTIME_DIR = RUNTIME_DIR / "qwen"
 QWEN_SITE = QWEN_RUNTIME_DIR / "site-packages"
@@ -159,7 +151,10 @@ def unique_path(path: Path) -> Path:
         if not candidate.exists():
             return candidate
     raise RuntimeError(f"无法生成不重名输出：{path}")
-def append_history(kind: str, source: str, output: str, status: str = "done", detail: str = "") -> None:
+
+
+def append_history(kind: str, source: str, output: str, status: str = "done", detail: str = "",
+                   *, stems: dict[str, str] | None = None) -> None:
     ensure_dirs()
     item = {
         "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -169,6 +164,8 @@ def append_history(kind: str, source: str, output: str, status: str = "done", de
         "status": status,
         "detail": detail,
     }
+    if stems:
+        item["stems"] = stems
     with HISTORY_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
@@ -415,7 +412,8 @@ def cmd_separate(args: argparse.Namespace) -> int:
             shutil.copy2(inst, i_out)
             result["instrumental"] = str(i_out)
         history_output = result.get("instrumental") or result.get("vocals") or str(out_dir)
-        append_history("separate", str(src), history_output)
+        append_history("separate", str(src), history_output,
+                       stems={key: result[key] for key in ("instrumental", "vocals") if key in result})
         return emit(result)
     except Exception as e:
         return emit({"ok": False, "error": str(e)}, 4)
@@ -461,8 +459,21 @@ def bridge_clone(ref_audio: Path, text: str, ref_text: str, output_dir: Path,
     marker = "RESULT_JSON="
     result_line = next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)), None)
     if proc.returncode != 0 or not result_line:
-        msg = (proc.stderr + "\n" + proc.stdout).strip()
-        raise RuntimeError(msg[-2500:] or "Qwen 克隆失败")
+        # An engine may echo the input or a saved template. Mask it before
+        # truncation, including for the local failed-task history and Resolve.
+        def private_error(value: str) -> str:
+            for field in (text, ref_text):
+                if field:
+                    value = value.replace(field, "<private>")
+                    for line in field.splitlines():
+                        if line.strip():
+                            value = value.replace(line.strip(), "<private>")
+            return value.strip()
+
+        stderr = private_error(proc.stderr)
+        stdout = private_error("\n".join(line for line in proc.stdout.splitlines() if not line.startswith(marker)))
+        detail = "\n".join(filter(None, (stderr[-2000:], stdout[-500:])))
+        raise RuntimeError(detail or f"Qwen 克隆失败（退出码 {proc.returncode}）")
     return json.loads(result_line[len(marker):])
 
 
@@ -1134,46 +1145,6 @@ def cmd_model_download(args: argparse.Namespace) -> int:
         return emit({"ok": False, "error": str(e)}, 4)
 
 
-def cmd_seed_default_voice(_: argparse.Namespace) -> int:
-    ensure_dirs()
-    target = VOICE_DIR / "盼盼-自然口播"
-    cfg_path = target / "config.json"
-    if cfg_path.is_file():
-        return emit({"ok": True, "seeded": False, "reason": "exists", "id": "盼盼-自然口播"})
-
-    ref = DEFAULT_VOICE_DIR / "reference.wav"
-    ref_text_file = DEFAULT_VOICE_DIR / "reference.txt"
-    if not ref.is_file() or not ref_text_file.is_file():
-        return emit({"ok": False, "error": f"App 内置默认人声资源缺失：{DEFAULT_VOICE_DIR}"}, 2)
-
-    target.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ref, target / "reference.wav")
-    ref_text = ref_text_file.read_text(encoding="utf-8").strip()
-    cfg = {
-        "id": "盼盼-自然口播",
-        "name": "盼盼 · 自然口播",
-        "reference_audio": "reference.wav",
-        "reference_text": ref_text,
-        "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "params": {
-            "temperature": 0.9,
-            "top_p": 1.0,
-            "top_k": 50,
-            "repetition_penalty": 1.05,
-        },
-        "note": "日常短视频 / 自然口播",
-        "bundled": True,
-    }
-    cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    settings = load_settings()
-    current_default = settings.get("default_voice")
-    if not current_default or not (VOICE_DIR / current_default / "config.json").is_file():
-        settings["default_voice"] = cfg["id"]
-        save_settings(settings)
-    return emit({"ok": True, "seeded": True, "id": cfg["id"]})
-
-
 def cmd_voice_save(args: argparse.Namespace) -> int:
     ensure_dirs()
     ref = Path(args.ref_audio).expanduser().resolve()
@@ -1327,9 +1298,6 @@ def build_parser() -> argparse.ArgumentParser:
     vs.add_argument("--default", action="store_true")
     add_tts_params(vs)
     vs.set_defaults(func=cmd_voice_save)
-
-    seed = sub.add_parser("seed-default-voice")
-    seed.set_defaults(func=cmd_seed_default_voice)
 
     vl = sub.add_parser("voice-list")
     vl.set_defaults(func=cmd_voice_list)
