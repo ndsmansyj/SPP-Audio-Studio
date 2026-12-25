@@ -66,14 +66,29 @@ def infer(t):
     return next(iter(roots)) if len(roots) == 1 else None
 
 
-def source(c, rate):
+def source(c, rate, *, whole=False):
     m = c.GetMediaPoolItem()
     if not m or not Path(m.GetClipProperty('File Path') or '').is_file():
         raise ValueError('请选择有本地源文件的普通音视频片段')
     duration = c.GetDuration(True) / rate
-    if abs(c.GetSourceEndTime() - c.GetSourceStartTime() - duration) > max(.09, 2/rate):
-        raise ValueError('请选择未变速的片段')
-    start = c.GetSourceStartFrame() / fps(m.GetClipProperty('FPS') or rate)
+    source_rate = fps(m.GetClipProperty('FPS') or rate)
+    first = c.GetSourceStartFrame()
+    elapsed = c.GetSourceEndTime() - c.GetSourceStartTime()
+    if elapsed <= 0 or not isinstance(first, (int, float)) or first < 0:
+        raise ValueError('无法定位正向源音频，请选择普通片段')
+    start = first / source_rate
+    if abs(elapsed - duration) > max(.09, 2/rate):
+        if not whole:
+            raise ValueError('I/O 范围包含变速片段，请用「当前单片段」或「选中片段」取原声，再拖选波形')
+        # Whole clips need only the source bounds. Resolve reports an inclusive
+        # source out frame, while linked audio times can include subframe handles.
+        read_end = getattr(c, 'GetSourceEndFrame', None)
+        last = read_end() if callable(read_end) else None
+        if not isinstance(last, (int, float)) or last <= first:
+            raise ValueError('无法确认变速片段的源入出点，请选择正向片段')
+        duration = (last - first + 1) / source_rate
+        if abs(duration - elapsed) > max(.09, 2/source_rate):
+            raise ValueError('变速片段的源帧范围与时长不一致，无法安全取音')
     return m.GetClipProperty('File Path'), start, duration
 
 
@@ -139,9 +154,9 @@ def at_playhead(t, track):
              if c.GetStart() <= pos < c.GetEnd() and c.GetClipEnabled()]
     if len(clips) != 1:
         raise ValueError(f'A{track} 播放头下没有唯一可用片段，请移动播放头或直接选中片段')
-    part = source(clips[0], rate)
+    part = source(clips[0], rate, whole=True)
     if part[2] > 60.01:
-        raise ValueError('片段超过 60 秒，请用 I/O 标记截取一段')
+        raise ValueError('原速参考音超过 60 秒，请选更短片段')
     return [part]
 
 
@@ -160,7 +175,7 @@ def selection(t):
     rate = fps(t.GetSetting('timelineFrameRate'))
     clips = []
     for c in sorted(items.values(), key=lambda x: x.GetStart(True)):
-        clips.append(source(c, rate))
+        clips.append(source(c, rate, whole=True))
     if sum(x[2] for x in clips) > 60.01:
         raise ValueError('参考音请控制在 60 秒内，建议选 5–15 秒清晰单人讲话')
     return clips
@@ -568,8 +583,8 @@ def handle(req):
         state.update(ref=str(ref), transcript='', voice='', params={})
         commit_state(db, state)
         count = sum(bool(x[0]) for x in clips)
-        note = {'current': f'已提取 A{track} 播放头下的片段', 'io': f'已提取 A{track} 入点到出点的声音',
-                'capture': f'已提取选中的 {count} 段声音'}[action]
+        note = {'current': f'已提取 A{track} 播放头下的片段 · 源文件原速', 'io': f'已提取 A{track} 入点到出点的声音',
+                'capture': f'已提取选中的 {count} 段声音 · 源文件原速'}[action]
     elif action == 'generate':
         generate(base, state, req)
         note = '生成完成'
