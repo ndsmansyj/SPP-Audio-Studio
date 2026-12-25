@@ -17,6 +17,7 @@ struct EnvironmentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 setupSummary
+                UpdatePanel()
 
                 if !state.modelStatusMessage.isEmpty {
                     Text(state.modelStatusMessage).font(AppUI.caption).foregroundStyle(AppUI.tone).textSelection(

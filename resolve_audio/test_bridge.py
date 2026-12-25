@@ -226,6 +226,41 @@ class Tests(unittest.TestCase):
             self.assertEqual(state['transcript'],'original')
             self.assertEqual(source.read_bytes(),original)
 
+    def test_retimed_linked_current_and_selection(self):
+        t, a, v = Mock(), Mock(), Mock()
+        t.GetSetting.return_value = '59.94'
+        t.GetStartFrame.return_value = 215784
+        t.GetStartTimecode.return_value = '01:00:00;00'
+        t.GetCurrentTimecode.return_value = '01:00:17;15'
+        t.GetTrackCount.return_value = 1
+        t.GetItemListInTrack.return_value = [a]
+        t.GetSelectedClips.return_value = [v, a]
+        v.GetTrackTypeAndIndex.return_value = ['video', 1]
+        v.GetLinkedItems.return_value = [a]
+        a.GetTrackTypeAndIndex.return_value = ['audio', 1]
+        a.GetStart.return_value, a.GetEnd.return_value = 216637, 218424
+        a.GetDuration.return_value = 1787
+        a.GetMediaPoolItem.return_value.GetClipProperty.side_effect = {'File Path': __file__, 'FPS': '59.94'}.get
+        a.GetSourceStartTime.return_value = 19932.425846666665
+        a.GetSourceEndTime.return_value = 19965.25531
+        a.GetSourceStartFrame.return_value = 197
+        a.GetSourceEndFrame.return_value = 2162
+        rate = bridge.fps('59.94')
+        expected = [(__file__, 197 / rate, 1966 / rate)]
+        self.assertEqual(bridge.at_playhead(t, 1), expected)
+        self.assertEqual(bridge.selection(t), expected)
+        t.GetMarkInOut.return_value = {'audio': {'in': 1000, 'out': 1100}}
+        with self.assertRaisesRegex(ValueError, '变速'):
+            bridge.marked(t, 1)
+        for end in (None, 100, 197, 3000):
+            a.GetSourceEndFrame.return_value = end
+            with self.assertRaises(ValueError):
+                bridge.selection(t)
+        a.GetSourceEndFrame.return_value = 4196
+        a.GetSourceEndTime.return_value = a.GetSourceStartTime.return_value + 4000 / rate
+        with self.assertRaisesRegex(ValueError, '60'):
+            bridge.at_playhead(t, 1)
+
     def test_current(self):
         t, a, b = Mock(), Mock(), Mock()
         t.GetSetting.return_value = '59.94'
@@ -241,6 +276,17 @@ class Tests(unittest.TestCase):
         with patch.object(bridge,'source',return_value=('b',0,1)) as src:
             self.assertEqual(bridge.at_playhead(t,2),[('b',0,1)])
             self.assertIs(src.call_args[0][0],b)
+        transition = Mock()
+        transition.GetStart.return_value = 219382
+        transition.GetEnd.return_value = 219386
+        transition.GetMediaPoolItem.return_value = None
+        t.GetItemListInTrack.return_value = [a, transition, b]
+        with patch.object(bridge, 'source', return_value=('b',0,1)):
+            self.assertEqual(bridge.at_playhead(t,2), [('b',0,1)])
+            transition.GetMediaPoolItem.return_value = Mock()
+            with self.assertRaises(ValueError):
+                bridge.at_playhead(t,2)
+        t.GetItemListInTrack.return_value = [a,b]
         b.GetClipEnabled.return_value = False
         with self.assertRaises(ValueError):
             bridge.at_playhead(t,2)

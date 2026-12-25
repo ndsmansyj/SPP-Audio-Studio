@@ -8,7 +8,7 @@
 
 格式转换 · 人声分离 · 声音克隆 · 达芬奇配音（macOS）
 
-**[下载 macOS 1.0.7（129）](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.7/SPP-Audio-Studio-1.0.7.dmg)**　·　**[下载 Windows 1.0.4](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)**
+**[下载 macOS 1.0.8（131）](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.8/SPP-Audio-Studio-1.0.8.dmg)**　·　**[下载 Windows 1.0.4](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)**
 
 [Agent 接入](#agent-接入) · [达芬奇配音指南](docs/resolve-integration.md) · [项目入口](START-HERE.md) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/ndsmansyj/SPP-Audio-Studio/issues)
 
@@ -22,20 +22,25 @@
 
 | 平台 | 版本与安装包 | 系统要求 |
 | --- | --- | --- |
-| **macOS** | [SPP-Audio-Studio-1.0.7.dmg](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.7/SPP-Audio-Studio-1.0.7.dmg) | Apple Silicon，macOS 14 或更高版本 |
+| **macOS** | [SPP-Audio-Studio-1.0.8.dmg](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.8/SPP-Audio-Studio-1.0.8.dmg) | Apple Silicon，macOS 14 或更高版本 |
 | **Windows x64** | [SPPAudioStudio-1.0.4-win-x64.zip](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.4/SPPAudioStudio-1.0.4-win-x64.zip) | Windows 10 / 11 x64；AI 功能使用受支持的 NVIDIA GPU |
 
-[macOS 发行说明](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.7) · [DMG 的 SHA-256 校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.7/SPP-Audio-Studio-1.0.7.dmg.sha256) · [Windows 发行说明与校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)
+[macOS 发行说明](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.8) · [DMG 的 SHA-256 校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.8/SPP-Audio-Studio-1.0.8.dmg.sha256) · [Windows 发行说明与校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)
 
 - **Windows：** 解压 ZIP 到独立文件夹，运行 `SPP Audio Studio.exe`。请勿只提取 EXE 或删除随附的 `app`、`worker`、`python-core` 文件夹。
 - **macOS：** 打开 DMG，将 App 拖入“应用程序”文件夹；如果系统提示无法验证开发者，可在“系统设置 → 隐私与安全性”确认打开。
-- **旧版本升级：** Windows 使用新版独立文件夹；macOS 可覆盖旧版应用。存放在用户数据目录的模型、模板和历史记录会保留。Windows 便携模型存储用户请保留旧目录，在「模型与环境」中链接原有模型文件夹；旧目录的 `out/` 输出也请保留。
+- **旧版本升级：** Windows 使用新版独立文件夹；macOS 从 1.0.7 或更早版本升级时，将同名 App 拖到原位置并选「替换」。首次启动 1.0.8 后，可推出磁盘映像并删除下载的 DMG。存放在用户数据目录的模型、模板和历史记录会保留。Windows 便携模型存储用户请保留旧目录，在「模型与环境」中链接原有模型文件夹；旧目录的 `out/` 输出也请保留。
 
 普通用户无需自行安装系统 Python、Homebrew 或 Xcode。AI 功能首次运行时，进入软件的**「模型与环境」**安装所需的模型和运行环境。
 
-## macOS 1.0.7（129）更新重点
+## macOS 1.0.8（131）更新重点
 
-- 新增 Agent 接入面板，可为 Codex 或 Claude Code 启用内置 Skill。
+- 在「SPP Audio Studio → 检查更新…」或「模型与环境 → 软件更新」检查新版本。默认每天自动检查，可关闭。确认后从 GitHub Releases 下载，验证更新清单和安装包签名，选择安装并重启后在原位置替换。更新前请保存文案。
+- 达芬奇「选中片段」与「当前单片段」支持正向变速素材，按源入出点提取原速人声。播放头位于交叉淡变时会排除没有源素材的转场。I/O 范围仍需原速片段。
+
+### Agent 功能（1.0.7 起）
+
+- 在 Agent 接入面板，可为 Codex 或 Claude Code 启用内置 Skill。
 - Agent 可以查询可用功能、模型状态、默认模板和各页输出偏好，按缺失组件获取修复建议。
 
 ## Agent 接入

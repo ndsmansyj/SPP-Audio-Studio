@@ -3,7 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/studio-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-swiftc -D STUDIO_TESTS -swift-version 5 -parse-as-library -target arm64-apple-macos14.0 \
+SPARKLE=$("$ROOT/scripts/sparkle.sh")
+swiftc -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker "$SPARKLE" -D STUDIO_TESTS -swift-version 5 -parse-as-library -target arm64-apple-macos14.0 \
   "$ROOT"/app/*.swift "$ROOT/resolve_audio/Audio.swift" "$ROOT/tests/StudioInteractionTests.swift" -o "$TMP/check"
 cp "$ROOT/assets/interval/interval-wave.cjs" "$TMP/interval-wave.cjs"
 # Exercise the real Process + pipe + UI path, without user data or models.

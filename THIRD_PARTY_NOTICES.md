@@ -2,6 +2,10 @@
 
 SPP Audio Studio's own source code is released under the MIT License. Models, libraries and bundled/optional components keep their own upstream licenses.
 
+## Sparkle (macOS)
+
+[Swift update framework Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) is distributed under its [upstream license](https://github.com/sparkle-project/Sparkle/blob/2.11.1/LICENSE). The complete license is included in `Contents/Resources/Sparkle-LICENSE.txt`.
+
 ## Qwen3-TTS / MLX model
 
 Default voice-cloning model:

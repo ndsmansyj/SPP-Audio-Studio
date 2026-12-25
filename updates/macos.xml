@@ -1,0 +1,22 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>SPP Audio Studio</title>
+        <sparkle:bundleIdentifier>com.spp.audio-studio</sparkle:bundleIdentifier>
+        <item>
+            <title>1.0.8</title>
+            <pubDate>Sat, 26 Dec 2026 01:04:39 +0800</pubDate>
+            <sparkle:version>131</sparkle:version>
+            <sparkle:shortVersionString>1.0.8</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<ul><li>新增签名校验和原位更新。可在模型与环境中关闭每日检查。</li><li>达芬奇支持从正向变速片段提取原声，修复交叉淡变处的片段识别。</li></ul>
+]]></description>
+            <enclosure url="https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.8/SPP-Audio-Studio-1.0.8.dmg" length="46445980" type="application/octet-stream" sparkle:edSignature="C/+X4gCga+OCmat2NFEUt7n4xhHZUWQ9qL2v1wFK0GkCAEgVeIkHQyEN1VM0OsLIBRtCpbVIufFNOntmTPyTCg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: /lsA9G/x/FNppPb2t/aQ8N8a5DO+6m60SECS/LEdX4/tEKubxalo6RaDKq0uG/RcKGgXbgJK7lCWTRhx6UHSCg==
+length: 1481
+-->

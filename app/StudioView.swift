@@ -5,14 +5,21 @@ import SwiftUI
 #endif
 struct SPPAudioStudioApp: App {
     @StateObject private var state = AppState()
+    @StateObject private var updates = StudioUpdates()
     var body: some Scene {
         Window("SPP Audio Studio", id: "studio") {
             RootView()
                 .environmentObject(state)
+                .environmentObject(updates)
                 .onAppear {
                     state.refreshEnvironment()
                     state.refreshVoices()
                 }
+        }
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") { updates.check() }.disabled(!updates.available)
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 790)
@@ -71,6 +78,7 @@ struct StudioButton: ButtonStyle {
 
 struct RootView: View {
     @EnvironmentObject var state: AppState
+    @EnvironmentObject var updates: StudioUpdates
     @State var selection: StudioPage = .workbench
     @StateObject private var bench = FileDraft(mode: .convertAndSeparate)
     @StateObject private var convert = FileDraft(mode: .convert)
@@ -109,6 +117,7 @@ struct RootView: View {
                 state.refreshVoices()
             }
         }
+        .onAppear { updates.start(state: state, resolve: resolve) }
         .onOpenURL { url in
             guard let page = StudioPage(url: url), NSApp.mainWindow?.attachedSheet == nil else { return }
             if selection == page { resolve.send("refresh", silent: true) }
