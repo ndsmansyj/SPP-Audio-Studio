@@ -20,6 +20,12 @@ import Foundation
             fatalError(label)
         }
         try check(!fm.fileExists(atPath: studio.appendingPathComponent("Contents/Helpers/SPP AUDIO.app").path), "no nested app")
+        let readOnly = try studio.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly == true
+        if readOnly {
+            try refuses("do not register a read-only disk image")
+            try check(!fm.fileExists(atPath: install.menu.path), "no dangling menu after eject")
+            return
+        }
         try check(try install.prepare() == .installed, "clean install")
         try check(!fm.fileExists(atPath: panel.path), "no second app installed")
         let script = try Data(contentsOf: install.menu)

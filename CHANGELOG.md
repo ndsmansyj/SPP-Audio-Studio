@@ -2,7 +2,7 @@
 
 This file tracks public, user-facing changes. Internal RC test notes and handoff documents are intentionally kept out of the public project tree.
 
-## 1.0.6 — 2026-12-26 (macOS)
+## 1.0.6 — Unreleased (macOS)
 
 - Integrate Resolve voiceover in the Studio window with a self-installing menu, quick help and project-specific drafts.
 - Add microphone recording, separate file lists, stem playback, waveform views and component diagnostics.
