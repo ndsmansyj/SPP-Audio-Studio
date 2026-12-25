@@ -16,6 +16,6 @@ if [[ -n "${2:-}" ]]; then cp "$2" "$tmp/${name:r}.html"; fi
 "$sdk/bin/generate_appcast" --account "$account" --maximum-deltas 0 --embed-release-notes \
   --download-url-prefix "https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v$version/" \
   -o "$tmp/macos.xml" "$tmp"
-"$sdk/bin/sign_update" --account "$account" --verify "$tmp/macos.xml"
+swift "$root/scripts/verify_macos_update.swift" "${image:h}/SPP Audio Studio.app" "$tmp/macos.xml" "$image"
 mkdir -p "$root/updates"
 cp "$tmp/macos.xml" "$root/updates/macos.xml"
