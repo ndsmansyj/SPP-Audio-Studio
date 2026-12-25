@@ -276,6 +276,17 @@ class Tests(unittest.TestCase):
         with patch.object(bridge,'source',return_value=('b',0,1)) as src:
             self.assertEqual(bridge.at_playhead(t,2),[('b',0,1)])
             self.assertIs(src.call_args[0][0],b)
+        transition = Mock()
+        transition.GetStart.return_value = 219382
+        transition.GetEnd.return_value = 219386
+        transition.GetMediaPoolItem.return_value = None
+        t.GetItemListInTrack.return_value = [a, transition, b]
+        with patch.object(bridge, 'source', return_value=('b',0,1)):
+            self.assertEqual(bridge.at_playhead(t,2), [('b',0,1)])
+            transition.GetMediaPoolItem.return_value = Mock()
+            with self.assertRaises(ValueError):
+                bridge.at_playhead(t,2)
+        t.GetItemListInTrack.return_value = [a,b]
         b.GetClipEnabled.return_value = False
         with self.assertRaises(ValueError):
             bridge.at_playhead(t,2)

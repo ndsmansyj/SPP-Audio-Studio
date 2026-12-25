@@ -152,6 +152,9 @@ def at_playhead(t, track):
     pos = t.GetStartFrame() + offset
     clips = [c for c in t.GetItemListInTrack('audio', track) or []
              if c.GetStart() <= pos < c.GetEnd() and c.GetClipEnabled()]
+    # Resolve also returns crossfades as track items spanning the cut.
+    if len(clips) > 1:
+        clips = [c for c in clips if c.GetMediaPoolItem()]
     if len(clips) != 1:
         raise ValueError(f'A{track} 播放头下没有唯一可用片段，请移动播放头或直接选中片段')
     part = source(clips[0], rate, whole=True)
