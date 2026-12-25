@@ -2,6 +2,11 @@
 
 This file tracks public, user-facing changes. Internal RC test notes and handoff documents are intentionally kept out of the public project tree.
 
+## 1.0.8 (131) — 2026-12-26 (macOS)
+
+- Check for updates from the app menu or environment page. Optional daily checks use a signed GitHub feed. Confirm installation to replace the current app in place and relaunch.
+- Read original audio from forward-retimed Resolve clips for selection and playhead capture. Ignore crossfades when identifying the clip under the playhead.
+
 ## 1.0.7 (129) — 2026-12-26 (macOS)
 
 - Enable the bundled Studio skill from the environment page for Codex or Claude Code. Existing custom skills are preserved.

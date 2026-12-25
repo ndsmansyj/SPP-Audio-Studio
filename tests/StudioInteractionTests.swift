@@ -12,6 +12,21 @@ struct StudioInteractionTests {
         precondition(StudioPage(url: URL(string: "spp-audio-studio://other")!) == nil)
         print("PASS · Resolve is the sixth Studio page, supports menu routing and rejects workspace file drops")
         let home = URL(fileURLWithPath: NSHomeDirectory())
+        let gateState = AppState()
+        let gateResolve = ResolveModel()
+        func isBusy() -> Bool { StudioUpdates.hasWork(gateState, gateResolve) }
+        precondition(!isBusy())
+        gateState.tasks = [TaskItem(title: "test", mode: "test", status: "等待中", detail: "")]
+        precondition(isBusy())
+        gateState.tasks = []
+        gateResolve.generating = "test"
+        precondition(isBusy())
+        gateResolve.generating = ""
+        gateState.runtimeBusy = "mel"
+        precondition(isBusy())
+        gateState.runtimeBusy = nil
+        precondition(!isBusy())
+        print("PASS · restart waits for queued jobs, Resolve and component installs")
         let skill = home.appendingPathComponent("skill")
         let dest = home.appendingPathComponent("agent/skills/spp-audio-studio")
         let fm = FileManager.default

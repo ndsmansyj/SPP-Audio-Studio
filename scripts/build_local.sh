@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${VERSION:-1.0.7}"
-BUILD_NUMBER="${BUILD_NUMBER:-130}"
+VERSION="${VERSION:-1.0.8}"
+BUILD_NUMBER="${BUILD_NUMBER:-131}"
 SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 SOURCE_DESCRIBE="$(git -C "$ROOT" describe --tags --always 2>/dev/null || echo unknown)"
 SOURCE_STATE="dirty"
@@ -43,7 +43,12 @@ cp "$ROOT/assets/icon/101interval-Studio.icns" "$APP/Contents/Resources/AppIcon.
 cp "$ROOT/assets/interval/interval-wave.cjs" "$APP/Contents/Resources/interval-wave.cjs"
 cp "$ROOT/assets/interval/wide-ink.png" "$APP/Contents/Resources/IntervalMark.png"
 
-swiftc -swift-version 5 -parse-as-library -target "$TARGET" "$ROOT"/app/*.swift "$ROOT/resolve_audio/Audio.swift" \
+SPARKLE=$("$ROOT/scripts/sparkle.sh")
+mkdir -p "$APP/Contents/Frameworks"
+ditto --noextattr --noqtn "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+cp "$SPARKLE/LICENSE" "$APP/Contents/Resources/Sparkle-LICENSE.txt"
+
+swiftc -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' -swift-version 5 -parse-as-library -target "$TARGET" "$ROOT"/app/*.swift "$ROOT/resolve_audio/Audio.swift" \
   -framework SwiftUI -framework AppKit -framework AVFoundation -framework UniformTypeIdentifiers \
   -o "$APP/Contents/MacOS/SPPAudioStudio"
 
@@ -93,6 +98,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>SPPSourceDescribe</key><string>$SOURCE_DESCRIBE</string>
 <key>SPPSourceTreeState</key><string>$SOURCE_STATE</string>
 <key>SPPBuildUTC</key><string>$BUILD_UTC</string>
+<key>SUFeedURL</key><string>https://raw.githubusercontent.com/ndsmansyj/SPP-Audio-Studio/main/updates/macos.xml</string>
+<key>SUPublicEDKey</key><string>XsowALeJ5kK6TVeGRz1ER7n5cjw1phuxwT9JMFYdbTo=</string>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUAllowsAutomaticUpdates</key><false/>
+<key>SUAllowsPackageUpdates</key><false/>
 <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
 <key>NSMicrophoneUsageDescription</key><string>用 Mac 麦克风录制你朗读的声音，作为本机声音克隆或人声模板的参考音。仅在点击开始录音后录制。</string>
 <key>NSAudioCaptureUsageDescription</key><string>使 101interval 波形跟随 Mac 播放的声音变化。仅在本机计算频段，不保存或上传音频。</string>
