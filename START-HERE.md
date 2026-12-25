@@ -19,7 +19,7 @@ Windows 请完整解压到新目录，运行根目录的 `SPP Audio Studio.exe`�
 
 ## 开发入口
 
-[SPP Audio Studio 达芬奇配音 · 安装、切换和验证](docs/resolve-integration.md)　适用于 macOS 1.0.6 本地构建。
+[SPP Audio Studio 达芬奇配音 · 安装、切换和验证](docs/resolve-integration.md)　适用于本分支的 macOS 1.0.6（128）。[查看本次更新](README.md#macos-106128更新重点)
 
 Windows UI 位于 `windows/src/SPPAudioStudio.Windows/`；任务与进程协议位于 `windows/src/SPPAudioStudio.Core/`；运行环境、模型和音频任务位于 `windows/worker/`。
 
