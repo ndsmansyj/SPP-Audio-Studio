@@ -276,6 +276,10 @@ def prepare_separator_input(src: Path, tmp: Path) -> Path:
 
 
 def cmd_doctor(_: argparse.Namespace) -> int:
+    return emit(doctor_report())
+
+
+def doctor_report() -> dict:
     env = resolve_environment()
     mel_model_dir = Path(env["mel_model_dir"])
     qwen_model = Path(env["qwen_model"])
@@ -315,7 +319,17 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         "mel_ffmpeg",
     ]
     core_ready = checks["bundled_python_core"] and checks["format_converter_binary"]
-    return emit({
+    fixes = {
+        "bundled_python_core": "重新安装完整应用",
+        "format_converter_binary": "重新安装完整应用",
+        "qwen_bridge": "重新安装完整应用",
+        "qwen_runtime": "runtime-install qwen", "qwen_model": "model-download qwen",
+        "mel_runtime": "runtime-install mel", "mel_model": "model-download mel",
+        "mel_config": "model-download mel", "mel_ffmpeg": "runtime-install mel",
+        "asr_optional": "检查 model-status，按需执行 runtime-install asr 和 model-download whisper",
+    }
+    return {
+        "suggestions": {k: fixes[k] for k, ok in checks.items() if not ok},
         "ok": True,
         "core_ready": core_ready,
         "ready": all(checks[key] for key in required),
@@ -328,7 +342,9 @@ def cmd_doctor(_: argparse.Namespace) -> int:
             "ffmpeg": str(locate_ffmpeg() or ""),
             "asr_model": str(asr_model),
         },
-    })
+    }
+
+
 def cmd_convert(args: argparse.Namespace) -> int:
     ensure_dirs()
     src = Path(args.input).expanduser().resolve()
@@ -696,6 +712,10 @@ def _whisper_model_complete(folder: Path, verify_hashes: bool = False) -> bool:
 
 
 def cmd_model_status(_: argparse.Namespace) -> int:
+    return emit(model_report())
+
+
+def model_report() -> dict:
     env = resolve_environment()
     qwen_model_path = Path(env["qwen_model"])
     mel_model_path = Path(env["mel_model_dir"])
@@ -753,7 +773,7 @@ def cmd_model_status(_: argparse.Namespace) -> int:
             },
         },
     }
-    return emit(payload)
+    return payload
 
 
 def cmd_model_link(args: argparse.Namespace) -> int:
@@ -1263,9 +1283,102 @@ def add_tts_params(p: argparse.ArgumentParser) -> None:
     p.add_argument("--top-p", type=float, default=1.0)
     p.add_argument("--top-k", type=int, default=50)
     p.add_argument("--repetition-penalty", type=float, default=1.05)
+def studio_preferences() -> dict:
+    import plistlib
+    domain = "com.spp.audio-studio"
+    result = subprocess.run(["/usr/bin/defaults", "export", domain, "-"],
+                            capture_output=True, timeout=5)
+    if result.returncode:
+        if (HOME / "Library/Preferences" / (domain + ".plist")).exists():
+            raise ValueError("无法读取工作台偏好设置")
+        return {}
+    return plistlib.loads(result.stdout)
+
+
+def output_preferences() -> dict:
+    prefs = studio_preferences()
+    result = {}
+    for page in ("workbench", "convert", "separate", "clone"):
+        mode = prefs.get(page + ".outputMode", "default" if page == "clone" else "beside")
+        item = {"mode": mode}
+        if mode == "custom":
+            item["directory"] = os.path.expanduser(prefs.get(page + ".outputDir", ""))
+        if page in ("separate", "workbench"):
+            item["keep"] = prefs.get(page + ".keep", "instrumental")
+        result[page] = item
+    return result
+
+
+def agent_settings() -> dict:
+    return {**model_report(), "outputs": output_preferences(),
+            "default_voice": load_settings().get("default_voice"),
+            "clone_default_directory": str(DATA_DIR / "Outputs" / "Voice")}
+
+
+def use_preferences(args):
+    page = "clone" if args.command == "voice-clone" else args.command
+    if page not in ("convert", "separate", "clone"):
+        return
+    prefs = output_preferences()[page]
+    if page == "separate" and args.keep is None:
+        args.keep = prefs["keep"]
+        if args.keep not in ("instrumental", "vocals", "both"):
+            raise ValueError("请指定有效的 --keep")
+    if args.output_dir:
+        return
+    if prefs["mode"] == "custom":
+        directory = prefs["directory"]
+        if not directory.strip() or not Path(directory).is_absolute():
+            raise ValueError("请在工作台设置导出目录或指定 --output-dir")
+        args.output_dir = directory
+    elif page != "clone":
+        args.output_dir = str(Path(args.input).expanduser().absolute().parent)
+    elif prefs["mode"] == "reference" and args.command == "clone":
+        args.output_dir = str(Path(args.ref_audio).expanduser().absolute().parent)
+
+
+def capabilities() -> dict:
+    checks = doctor_report()["checks"]
+    clone = ["qwen_runtime", "qwen_model", "qwen_bridge"]
+    requirements = {"convert": ["format_converter_binary"],
+                    "separate": ["mel_runtime", "mel_model", "mel_config", "mel_ffmpeg"],
+                    "clone": clone, "voice-clone": clone}
+    commands = {}
+    parser = build_parser()
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    for name, command in sub.choices.items():
+        deps = requirements.get(name, [])
+        missing = [k for k in deps if not checks.get(k)]
+        params = {}
+        for a in command._actions:
+            if a.dest == "help":
+                continue
+            params[next(iter(a.option_strings), a.dest)] = {
+                "required": a.required, "choices": a.choices, "default": a.default,
+                "type": "flag" if a.nargs == 0 else getattr(a.type, "__name__", "str")}
+        commands[name] = {"parameters": params, "requires": deps, "missing": missing,
+                          "ready": not missing,
+                          "writes": name not in {"doctor", "settings", "capabilities", "model-status", "voice-list"}}
+    commands["clone"]["auto_transcription"] = bool(checks.get("asr_optional") and checks.get("mel_ffmpeg"))
+    commands["convert"]["input_extensions"] = [".ncm"]
+    commands["separate"]["parameters"]["--keep"]["default"] = output_preferences()["separate"]["keep"]
+    resources = Path(__file__).resolve().parents[1]
+    info = resources / "BUILD-INFO.txt"
+    version = dict(line.split("=", 1) for line in info.read_text().splitlines()
+                   if line.startswith(("version=", "build="))) if info.exists() else {}
+    return {"ok": True, "schema": 1, **version, "commands": commands,
+            "resolve": {"bundled": (resources / "resolve/spp.py").is_file(),
+                        "probe": "resolve status", "requires": "Resolve Studio + local scripting + open timeline",
+                        "usage": "resolve --help"}}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="spp-worker", description="SPP Audio Studio local worker")
+    p.add_argument("--studio-settings", action="store_true", help="Use Studio output and stem preferences")
     sub = p.add_subparsers(dest="command", required=True)
+
+    for name, report in (("settings", agent_settings), ("capabilities", capabilities)):
+        sub.add_parser(name).set_defaults(func=lambda _, fn=report: emit(fn()))
 
     d = sub.add_parser("doctor")
     d.set_defaults(func=cmd_doctor)
@@ -1280,7 +1393,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--output-dir")
     s.add_argument("--format", choices=["MP3", "WAV", "FLAC"], default="MP3")
     s.add_argument("--bitrate", default="192k")
-    s.add_argument("--keep", choices=["instrumental", "vocals", "both"], default="instrumental")
+    s.add_argument("--keep", choices=["instrumental", "vocals", "both"], default=None)
     s.set_defaults(func=cmd_separate)
 
     cl = sub.add_parser("clone")
@@ -1360,6 +1473,13 @@ def main() -> int:
     ensure_dirs()
     parser = build_parser()
     args = parser.parse_args()
+    if args.studio_settings:
+        try:
+            use_preferences(args)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            return emit({"ok": False, "error": str(exc)}, 2)
+    if args.command == "separate" and args.keep is None:
+        args.keep = "instrumental"
     history_identity = _task_history_identity(args)
     if not history_identity:
         return int(args.func(args))

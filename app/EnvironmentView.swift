@@ -59,6 +59,8 @@ struct EnvironmentView: View {
 
                 runtimeCard
 
+                AgentAccess()
+
                 DiagnosticActions()
 
                 DisclosureGroup("环境详细检查") {
@@ -520,5 +522,64 @@ private struct EngineChecks: View {
                 .overlay(Rectangle().strokeBorder(AppUI.line))
             }
         }
+    }
+}
+
+enum AgentSkill {
+    static func install(source: URL, destination: URL) throws -> String {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: source.appendingPathComponent("SKILL.md").path) else {
+            return "未找到内置 Skill，请检查应用是否完整。"
+        }
+        if let path = try? fm.destinationOfSymbolicLink(atPath: destination.path) {
+            return path == source.path ? "已启用。新建会话即可使用。" : "已保留同名链接，请检查 " + destination.path
+        }
+        guard !fm.fileExists(atPath: destination.path) else {
+            return "已保留同名文件，请检查 " + destination.path
+        }
+        try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: destination.path, withDestinationPath: source.path)
+        return "已启用。请在 Agent 中新建会话。"
+    }
+}
+
+private struct AgentAccess: View {
+    @State private var message = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Agent 接入").font(AppUI.sectionTitle)
+            Text("将内置 Skill 链接到当前用户的技能目录。仅在本机调用，不启动网络服务。")
+                .font(AppUI.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("启用 Codex") { enable(".agents") }
+                Button("启用 Claude Code") { enable(".claude") }
+                Button("复制检查命令") {
+                    guard let path = Bundle.main.resourceURL?.appendingPathComponent("bin/spp").path else { return }
+                    let quoted = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(quoted + " capabilities", forType: .string)
+                    message = "已复制功能检查命令。"
+                }
+            }
+            if !message.isEmpty {
+                Text(message).font(AppUI.caption).textSelection(.enabled)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16).overlay(Rectangle().strokeBorder(AppUI.line))
+    }
+
+    private func enable(_ folder: String) {
+        guard let resources = Bundle.main.resourceURL else { return }
+        let app = Bundle.main.bundleURL
+        guard app.path.hasPrefix("/Applications/") || app.path.hasPrefix(NSHomeDirectory() + "/Applications/") else {
+            message = "请先将应用拖入「应用程序」，再启用 Skill。"
+            return
+        }
+        let dest = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(folder + "/skills/spp-audio-studio")
+        do {
+            message = try AgentSkill.install(source: resources.appendingPathComponent("agent/spp-audio-studio"),
+                                             destination: dest)
+        } catch { message = error.localizedDescription }
     }
 }

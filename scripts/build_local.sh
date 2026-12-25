@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${VERSION:-1.0.6}"
-BUILD_NUMBER="${BUILD_NUMBER:-128}"
+VERSION="${VERSION:-1.0.7}"
+BUILD_NUMBER="${BUILD_NUMBER:-129}"
 SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 SOURCE_DESCRIBE="$(git -C "$ROOT" describe --tags --always 2>/dev/null || echo unknown)"
 SOURCE_STATE="dirty"
@@ -102,6 +102,14 @@ PLIST
 
 mkdir -p "$APP/Contents/Resources/resolve"
 cp "$ROOT/resolve_audio/"{bridge.py,synth.py,reference.py,"Resolve Tools.py"} "$APP/Contents/Resources/resolve/"
+RES="$APP/Contents/Resources"
+mkdir -p "$RES/agent/spp-audio-studio"
+cp "$ROOT/agent/spp" "$RES/bin/spp"
+chmod 755 "$RES/bin/spp"
+cp "$ROOT/agent/spp-audio-studio/SKILL.md" "$RES/agent/spp-audio-studio/"
+cp "$ROOT/AGENTS.md" "$RES/"
+cp "$ROOT/resolve_audio/spp-audio/SKILL.md" "$RES/agent/resolve.md"
+cp "$ROOT/resolve_audio/spp-audio/scripts/spp.py" "$RES/resolve/spp.py"
 xattr -cr "$APP"
 codesign --force --deep --sign - "$APP"
 python3 -B "$ROOT/scripts/prepare_runtime.py" verify "$APP"

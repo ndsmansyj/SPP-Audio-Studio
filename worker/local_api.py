@@ -46,8 +46,11 @@ def handler_factory(token):
         def do_GET(self):
             if not self.authorized():
                 return self.respond(401, {"ok": False, "error": "unauthorized"})
-            if self.path == "/v1/status":
-                return self.respond(200, run_worker(["model-status"]))
+            routes = {"/v1/status": "model-status", "/v1/settings": "settings",
+                      "/v1/capabilities": "capabilities", "/v1/doctor": "doctor"}
+            if self.path in routes:
+                result = run_worker([routes[self.path]])
+                return self.respond(200 if result.get("ok") else 422, result)
             return self.respond(404, {"ok": False, "error": "unknown endpoint"})
 
         def do_POST(self):

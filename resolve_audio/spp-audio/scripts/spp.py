@@ -8,7 +8,8 @@ import sys
 import uuid
 
 LINK = Path.home() / 'Library/Application Support/SPP Resolve Audio/studio-path.txt'
-STUDIO = Path(LINK.read_text(encoding='utf-8')) if LINK.is_file() else Path('/Applications/SPP Audio Studio.app')
+BUNDLED = Path(__file__).resolve().with_name("bridge.py").is_file()
+STUDIO = Path(__file__).resolve().parents[3] if BUNDLED else Path(LINK.read_text(encoding='utf-8')) if LINK.is_file() else Path('/Applications/SPP Audio Studio.app')
 RESOURCES = STUDIO / 'Contents/Resources'
 if not (RESOURCES / 'resolve/bridge.py').is_file():
     RESOURCES = Path('/Applications/SPP Audio Studio.app/Contents/Resources')
