@@ -12,6 +12,23 @@ struct StudioInteractionTests {
         precondition(StudioPage(url: URL(string: "spp-audio-studio://other")!) == nil)
         print("PASS · Resolve is the sixth Studio page, supports menu routing and rejects workspace file drops")
         let home = URL(fileURLWithPath: NSHomeDirectory())
+        let skill = home.appendingPathComponent("skill")
+        let dest = home.appendingPathComponent("agent/skills/spp-audio-studio")
+        let fm = FileManager.default
+        try fm.createDirectory(at: skill, withIntermediateDirectories: true)
+        try Data("test".utf8).write(to: skill.appendingPathComponent("SKILL.md"))
+        for _ in 0..<2 {
+            let message = try AgentSkill.install(source: skill, destination: dest)
+            precondition(message.hasPrefix("已启用"))
+        }
+        let link = try fm.destinationOfSymbolicLink(atPath: dest.path)
+        precondition(link == skill.path)
+        try fm.removeItem(at: dest)
+        try Data("custom".utf8).write(to: dest)
+        _ = try AgentSkill.install(source: skill, destination: dest)
+        let preserved = try String(contentsOf: dest, encoding: .utf8)
+        precondition(preserved == "custom")
+        print("PASS · Agent Skill install, repeat install and custom file protection")
         for (index, hz) in [60.0, 850.0, 9000.0].enumerated() {
             var meter = BandMeter(rate: 48000)
             let tone = (0..<4800).map { Float(0.32 * sin(2 * Double.pi * hz * Double($0) / 48000)) }

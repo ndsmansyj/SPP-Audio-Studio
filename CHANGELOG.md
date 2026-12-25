@@ -2,6 +2,12 @@
 
 This file tracks public, user-facing changes. Internal RC test notes and handoff documents are intentionally kept out of the public project tree.
 
+## 1.0.7 (129) — 2026-12-26 (macOS)
+
+- Enable the bundled Studio skill from the environment page for Codex or Claude Code. Existing custom skills are preserved.
+- Discover CLI parameters, check component readiness and get repair suggestions. Read local model paths, the default voice ID and export preferences.
+- Use Studio output and stem preferences in the Agent CLI unless explicitly overridden. Add authenticated capabilities, settings and diagnostics queries to the optional loopback API.
+
 ## 1.0.6 (128) — 2026-12-26 (macOS)
 
 - Show specific failure reasons for background tasks and Resolve connections. Open redacted, rotating logs from the diagnostics panel.

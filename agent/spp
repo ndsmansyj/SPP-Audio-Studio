@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+py="$root/runtime/python/bin/python3.11"
+unset PYTHONHOME PYTHONPATH
+export PYTHONNOUSERSITE=1
+if [ "${1:-}" = resolve ]; then
+    shift
+    exec "$py" -B "$root/resolve/spp.py" "$@"
+fi
+exec "$py" -B "$root/worker/spp_worker.py" --studio-settings "$@"
