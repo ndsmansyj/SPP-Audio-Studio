@@ -1,33 +1,31 @@
 <div align="center">
 
-<img src="assets/icon/readme_icon.png" width="144" height="144" alt="SPP Audio Studio 图标">
+<img src="assets/icon/studio-101interval.png" width="144" height="144" alt="SPP Audio Studio 图标">
 
 # SPP Audio Studio
 
 **面向创作者的本地 AI 音频工作台**
 
-Windows · macOS ｜ 格式转换 · 人声分离 · 声音克隆
+格式转换 · 人声分离 · 声音克隆 · 达芬奇配音（macOS）
 
-**本分支源码为 macOS 1.0.6（128）**
+**[下载 macOS 1.0.6（128）](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.6/SPP-Audio-Studio-1.0.6-128.dmg)**　·　**[下载 Windows 1.0.4](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)**
 
-可下载安装包为 Windows v1.0.4 和 macOS v1.0.5
-
-[下载 Windows v1.0.4](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4) · [项目入口](START-HERE.md) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/ndsmansyj/SPP-Audio-Studio/issues)
+[达芬奇配音指南](docs/resolve-integration.md) · [项目入口](START-HERE.md) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/ndsmansyj/SPP-Audio-Studio/issues)
 
 </div>
 
 ---
 
-SPP Audio Studio 将音频格式转换、人声分离、声音克隆和试听集中到一款桌面软件中。输入文件默认只读，生成结果另存；AI 模型与推理主要在本机运行。
+在本机转换音频、分离人声与伴奏，用已获授权的参考音生成旁白。macOS 用户可按 ⌘6 从 DaVinci Resolve Studio 时间线取音，试听多个配音版本，再将选中的结果导入工程。原始文件默认只读，处理结果另存。
 
 ## 下载与安装
 
 | 平台 | 版本与安装包 | 系统要求 |
 | --- | --- | --- |
+| **macOS** | [SPP-Audio-Studio-1.0.6-128.dmg](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.6/SPP-Audio-Studio-1.0.6-128.dmg) | Apple Silicon，macOS 14 或更高版本 |
 | **Windows x64** | [SPPAudioStudio-1.0.4-win-x64.zip](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.4/SPPAudioStudio-1.0.4-win-x64.zip) | Windows 10 / 11 x64；AI 功能使用受支持的 NVIDIA GPU |
-| **macOS** | [SPP-Audio-Studio-1.0.5.dmg](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.5/SPP-Audio-Studio-1.0.5.dmg) | Apple Silicon；macOS 14 或更高 |
 
-**[Windows Release 与 SHA-256 校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)** · [macOS v1.0.5](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.5)
+[macOS 发行说明](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.6) · [DMG 的 SHA-256 校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.6/SPP-Audio-Studio-1.0.6-128.dmg.sha256) · [Windows 发行说明与校验文件](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4)
 
 - **Windows：** 解压 ZIP 到独立文件夹，运行 `SPP Audio Studio.exe`。请勿只提取 EXE 或删除随附的 `app`、`worker`、`python-core` 文件夹。
 - **macOS：** 打开 DMG，将 App 拖入“应用程序”文件夹；如果系统提示无法验证开发者，可在“系统设置 → 隐私与安全性”确认打开。
@@ -54,6 +52,7 @@ SPP Audio Studio 将音频格式转换、人声分离、声音克隆和试听集
 | **格式转换** | 导入支持的音频文件并另存转换结果 |
 | **人声分离** | 使用 Mel-Deux 分离人声、伴奏或同时导出 |
 | **声音克隆** | 使用 Qwen3-TTS 和参考音生成语音，管理常用人声模板 |
+| **达芬奇配音（macOS）** | 从时间线提取参考音、校对转写、生成候选并导入工程 |
 | **试听与历史** | 在应用内预览结果、管理任务和查看处理历史 |
 | **模型管理** | 下载、校验或链接已有模型，检查本机运行环境 |
 
