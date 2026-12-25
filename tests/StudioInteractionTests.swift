@@ -113,6 +113,48 @@ struct StudioInteractionTests {
         precondition(ToolMode.separate.accepts(ncm) && !ToolMode.convert.accepts(wav))
         precondition(AppState.friendlyErrorMessage("no such file or directory: shared").contains("找不到"))
 
+        let errors = [
+            ("Error opening input file: Permission denied", "权限"),
+            ("NCM 格式转换失败：Error opening output file: No space left on device", "空间"),
+            ("Audio: [Errno 2] No such file or directory: 'ffmpeg'", "FFmpeg"),
+            ("ffmpeg: Error opening input file: No such file or directory", "找不到"),
+            ("curl=60 SSL certificate problem", "证书"),
+            ("curl=7, size=0", "网络"),
+            ("curl=28, size=0", "超时"),
+            ("Error opening output file: Read-only file system", "只读"),
+            ("LibsndfileError: Format not recognised", "格式"),
+            ("Error opening output file", "输出"),
+            ("下载失败 curl=0, size=34, expected=100", "不完整")
+        ]
+        let mismatches = errors.filter { !AppState.friendlyErrorMessage($0.0).contains($0.1) }
+        if !mismatches.isEmpty { print("FAIL", mismatches); exit(1) }
+        print("PASS · specific errors take priority over wrapper messages")
+
+        let log = DiagnosticLogger.shared
+        let privateMessages = [
+            "Error opening input file /Volumes/Secret Drive/Secret Edit/cue.wav: Permission denied",
+            "OSError: '/Users/Secret Name/Project Secret/音频.wav'",
+            "file:///Volumes/Secret%20Drive/Secret.wav",
+            #"{"text":"Secret words","transcript":"Secret reference","project":"Secret job"}"#,
+            "request --text 'Secret phrase' --ref-text Secret line",
+            "https://host.invalid/path/Secret?token=Secret",
+            "Authorization: Bearer Secret",
+            "name=Secret@example.org",
+            "FileNotFoundError: /private/var/folders/00/Secret/clip.wav",
+            #"path=\/Volumes\/Secret Drive\/Secret Edit\/cue.wav"#,
+            "旧版 ~/Library/Application Support/Secret/test.wav"
+        ]
+        let leaks = privateMessages.indices.filter { log.sanitize(privateMessages[$0]).contains("Secret") }
+        if !leaks.isEmpty { print("FAIL · redaction", leaks); exit(1) }
+        precondition(log.sanitize(privateMessages[0]).contains("Permission denied"))
+        let ioMessage = "请在时间线上设置 I/O 范围"
+        precondition(log.sanitize(ioMessage) == ioMessage)
+        let legacy = log.directory.appendingPathComponent("install.log")
+        try Data("[old] /Volumes/Secret Project/voice.wav: Permission denied\n".utf8).write(to: legacy)
+        let safeReport = AppState().makeDiagnosticReport()
+        precondition(!safeReport.contains("Secret") && safeReport.contains("Permission denied"))
+        print("PASS · private paths, script fields, credentials and legacy log export")
+
         let setup = AppState()
         precondition(!setup.canInstallMissing && !setup.allComponentsReady)
         setup.checking = false
@@ -177,9 +219,52 @@ struct StudioInteractionTests {
         precondition(!state.previewIsPlaying && state.previewPath == nil)
         state.clone(templateID: nil, temporaryRef: nil, text: "未选择声音")
         precondition(state.tasks.count == 2 && !state.voiceBusy)
-        state.clone(templateID: "fixture", temporaryRef: nil, text: "一次")
-        state.clone(templateID: "fixture", temporaryRef: nil, text: "一次")
+        state.clone(templateID: "SecretTemplate", temporaryRef: nil, text: "一次")
+        state.clone(templateID: "SecretTemplate", temporaryRef: nil, text: "一次")
         precondition(state.tasks.count == 3 && state.voiceBusy)
         print("PASS · file selection, compatibility, history, playback and submission guards")
+        func waitFor(_ done: () -> Bool) {
+            let end = Date(timeIntervalSinceNow: 5)
+            while !done() && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        }
+        waitFor { !state.voiceBusy }
+        var failures = [String]()
+        func expect(_ matches: Bool, _ label: String) {
+            if !matches { failures.append(label) }
+        }
+        expect(state.tasks[0].rawError?.contains("No space left on device") == true, "specific raw error")
+        expect(state.tasks[0].detail.contains("磁盘空间"), "task reason")
+        expect(state.tasks[0].rawError?.contains("fixture stderr") == true, "worker stderr")
+        expect(state.tasks[0].rawError?.contains("exit=4") == true, "worker exit")
+        expect(!state.makeDiagnosticReport().contains("一次"), "script redaction")
+        state.coreReady = true
+        state.modelsLoaded = true
+        state.installRuntime("asr")
+        waitFor { state.runtimeBusy == nil && !state.checking }
+        expect(state.modelStatusMessage.contains("权限"), "progress event followed by failure")
+        expect(state.lastError.contains("exit=9"), "install exit")
+        let resolve = ResolveModel()
+        resolve.draft = "Secret input"
+        resolve.send("refresh")
+        waitFor { resolve.busy.isEmpty }
+        expect(resolve.message.contains("权限"), "Resolve reason")
+        expect(state.lastError.contains("refresh") && state.lastError.contains("exit=5"), "Resolve in latest error")
+        let report = state.makeDiagnosticReport()
+        expect(report.contains("[resolve.log]") && report.contains("Permission denied"), "Resolve in report")
+        expect(!report.contains("Secret") && !report.contains("一次"), "report redaction")
+        resolve.send("folder")
+        waitFor { resolve.busy.isEmpty }
+        expect(resolve.library?.uid == "isolated", "Resolve warnings separate from data")
+        for file in ["app.log", "worker.log", "resolve.log"] {
+            let text = (try? String(contentsOf: log.directory.appendingPathComponent(file), encoding: .utf8)) ?? ""
+            expect(!text.isEmpty && !text.contains("Secret") && !text.contains("一次"), "safe " + file)
+        }
+        let blocked = log.directory.appendingPathComponent("blocked.log")
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: false)
+        log.append("blocked.log", "probe")
+        waitFor { !state.diagnosticStatus.isEmpty }
+        expect(state.diagnosticStatus.contains("日志写入失败"), "log write failure is visible")
+        if !failures.isEmpty { print("FAIL", failures, state.tasks.first?.detail ?? "", state.modelStatusMessage, resolve.message); exit(1) }
+        print("PASS · worker stderr and exit, incomplete installs, Resolve failures and privacy")
     }
 }

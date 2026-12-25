@@ -65,5 +65,5 @@ print(json.dumps(dict(**state,uid='demo',project='demo',base=str(base),placement
         m.draft=""
     }
 }''')
- subprocess.run(['xcrun','swiftc','-parse-as-library',p/'Check.swift','-o',p/'check'],check=True)
+ subprocess.run(['xcrun','swiftc','-parse-as-library','../app/Diagnostics.swift',p/'Check.swift','-o',p/'check'],check=True)
  subprocess.run([p/'check'],check=True)

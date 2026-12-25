@@ -66,79 +66,6 @@ enum WorkerError: LocalizedError {
 }
 
 
-final class DiagnosticLogger {
-    static let shared = DiagnosticLogger()
-
-    let directory: URL
-    private let maxBytes = 2 * 1024 * 1024
-    private let generations = 5
-    private let queue = DispatchQueue(label: "com.spp.audio-studio.logger")
-
-    private init() {
-        let base = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/SPP Audio Studio", isDirectory: true)
-        directory = base
-        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-    }
-
-    func sanitize(_ text: String) -> String {
-        var value = text.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-        if let regex = try? NSRegularExpression(pattern: #"/Users/[^/\s]+"#) {
-            let range = NSRange(value.startIndex..<value.endIndex, in: value)
-            value = regex.stringByReplacingMatches(in: value, range: range, withTemplate: "~")
-        }
-        if let regex = try? NSRegularExpression(pattern: #"~/[^\s\"']+"#) {
-            let range = NSRange(value.startIndex..<value.endIndex, in: value)
-            value = regex.stringByReplacingMatches(in: value, range: range, withTemplate: "~/<redacted>")
-        }
-        return value
-    }
-
-    func append(_ file: String, _ message: String) {
-        queue.async {
-            let url = self.directory.appendingPathComponent(file)
-            self.rotateIfNeeded(url)
-            let formatter = ISO8601DateFormatter()
-            let line = "[\(formatter.string(from: Date()))] \(self.sanitize(message))\n"
-            guard let data = line.data(using: .utf8) else { return }
-            if !FileManager.default.fileExists(atPath: url.path) {
-                FileManager.default.createFile(atPath: url.path, contents: data)
-                return
-            }
-            do {
-                let handle = try FileHandle(forWritingTo: url)
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-                try handle.close()
-            } catch {}
-        }
-    }
-
-    func tail(_ file: String, lines: Int = 20) -> [String] {
-        let url = directory.appendingPathComponent(file)
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data.suffix(64 * 1024), encoding: .utf8) else { return [] }
-        return Array(text.split(separator: "\n").suffix(lines)).map(String.init)
-    }
-
-    private func rotateIfNeeded(_ url: URL) {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attrs[.size] as? NSNumber,
-              size.intValue >= maxBytes else { return }
-        for index in stride(from: generations - 1, through: 1, by: -1) {
-            let src = URL(fileURLWithPath: url.path + ".\(index)")
-            let dst = URL(fileURLWithPath: url.path + ".\(index + 1)")
-            if FileManager.default.fileExists(atPath: src.path) {
-                try? FileManager.default.removeItem(at: dst)
-                try? FileManager.default.moveItem(at: src, to: dst)
-            }
-        }
-        let first = URL(fileURLWithPath: url.path + ".1")
-        try? FileManager.default.removeItem(at: first)
-        try? FileManager.default.moveItem(at: url, to: first)
-    }
-}
-
 final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var tasks: [TaskItem] = []
     @Published var doctorChecks: [String: Bool] = [:]
@@ -187,6 +114,8 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     override init() {
         super.init()
+        logger.$latest.assign(to: &$lastError)
+        logger.$writeIssue.assign(to: &$diagnosticStatus)
         logger.append("app.log", "app launch version=\(appVersion)")
         loadPersistedHistory()
     }
@@ -221,13 +150,15 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     }
                 }
                 var detail = item["detail"] as? String ?? ""
+                let raw = failed && !detail.isEmpty ? self.logger.sanitize(detail) : nil
+                if let raw { detail = Self.friendlyErrorMessage(raw) }
                 if detail.isEmpty { detail = failed ? "历史任务失败" : "历史记录" }
                 if let time = item["time"] as? String, !time.isEmpty {
                     detail += " · " + time.replacingOccurrences(of: "T", with: " ")
                 }
                 let stems = (item["stems"] as? [String: String] ?? [:]).filter { fm.fileExists(atPath: $0.value) }
                 if !failed && outputPath == nil && stems.isEmpty { detail = "输出文件已移动或删除 · " + detail }
-                return TaskItem(title: title, mode: mode, status: failed ? "失败" : "完成", detail: detail, outputPath: outputPath, stems: stems)
+                return TaskItem(title: title, mode: mode, status: failed ? "失败" : "完成", detail: detail, rawError: raw, outputPath: outputPath, stems: stems)
             }
             guard !loaded.isEmpty else { return }
             DispatchQueue.main.async { self.tasks.append(contentsOf: loaded) }
@@ -264,133 +195,58 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
         return env
     }
     static func friendlyErrorMessage(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "处理失败，请重试" }
-        let lower = trimmed.lowercased()
-
-        if lower.contains("format not recognised") || lower.contains("libsndfileerror") || lower.contains("error opening") {
-            return "不支持该音频格式或文件已损坏，请确认文件完整或先转为 WAV / MP3 / FLAC"
-        }
-        if trimmed.contains("NCM") && (trimmed.contains("转换失败") || trimmed.contains("格式转换器")) {
-            return "NCM 格式转换失败，请确认文件未损坏且内置转换器完整"
-        }
-        if trimmed.contains("音频解码失败") || trimmed.contains("M4A/AAC 解码失败") || lower.contains("invalid data found") {
-            return "音频解码失败，文件可能已损坏或编码不受支持"
-        }
-        if lower.contains("no space left on device") || lower.contains("enospc") {
-            return "磁盘空间不足，请清理存储空间后重试"
-        }
-        if lower.contains("permission denied") || lower.contains("operation not permitted") {
-            return "没有权限访问该文件或输出目录，请检查系统读写权限"
-        }
-        if lower.contains("out of memory") || lower.contains("cannot allocate memory") || (lower.contains("mps") && lower.contains("memory")) {
-            return "内存不足，请关闭其他占用较大的程序或缩短音频后重试"
-        }
-        if trimmed.contains("超时") || lower.contains("timed out") || lower.contains("curl=28") {
-            return "网络或处理超时，请检查网络连接或稍后重试"
-        }
-        if lower.contains("curl=6") || lower.contains("curl=7") || lower.contains("could not resolve host") || lower.contains("failed to connect") || lower.contains("connection reset") {
-            return "网络连接失败，请检查网络或在“模型与环境”中切换下载源"
-        }
-        if lower.contains("checksum=") || lower.contains("checksum_mismatch") || lower.contains("sha256 mismatch") || lower.contains("sha-256 mismatch") {
-            return "模型文件校验未通过（下载不完整），请重新点击下载"
-        }
-        if lower.contains("no such file or directory") || trimmed.contains("文件不存在") {
-            return "找不到指定文件，文件可能已被移动或删除"
-        }
-        if lower.contains("ffmpeg") && (lower.contains("not found") || lower.contains("missing") || trimmed.contains("缺少") || trimmed.contains("不可用")) {
-            return "缺少 FFmpeg 解码组件，请在“模型与环境”中修复运行环境"
-        }
-        if trimmed.contains("Traceback (most recent call last)") || (trimmed.contains("\n") && trimmed.count > 100) {
-            return "处理失败，点击右侧复制按钮可复制完整报错详情"
-        }
-        return trimmed
-    }
-
-    private func recordError(_ message: String, context: String) {
-        let safe = logger.sanitize(message)
-        logger.append("app.log", "error context=\(context) message=\(safe)")
-        DispatchQueue.main.async {
-            self.lastError = safe
-        }
+        DiagnosticLogger.friendlyErrorMessage(raw)
     }
 
     private func runWorkerSync(_ arguments: [String]) throws -> [String: Any] {
         let command = arguments.first ?? "unknown"
-        let logFile = (command.contains("download") || command.contains("runtime-install")) ? "install.log" : "worker.log"
-
-        guard let worker = workerURL else {
-            let message = "App 内缺少统一 Worker"
-            recordError(message, context: command)
-            throw WorkerError.message(message)
+        let install = command == "model-download" || command == "runtime-install"
+        let logFile = install ? "install.log" : "worker.log"
+        let context = install ? arguments.prefix(2).joined(separator: " ") : command
+        var privateValues = zip(arguments, arguments.dropFirst()).compactMap { flag, value in
+            ["--text", "--ref-text", "--name", "--note"].contains(flag) ? value : nil
         }
-        guard let python = bundledPythonCore,
-              FileManager.default.isExecutableFile(atPath: python.path) else {
-            let message = "App 内缺少 Python Core"
-            recordError(message, context: command)
-            throw WorkerError.message(message)
+        if ["voice-clone", "voice-default", "voice-delete"].contains(command), arguments.count > 1 {
+            privateValues.append(arguments[1])
+        }
+        func failure(_ text: String, exit: Int32? = nil) -> DiagnosticFailure {
+            logger.failure(text, context: context, file: logFile, exit: exit, privateValues: privateValues)
+        }
+        guard let worker = workerURL else { throw failure("App 内缺少统一 Worker") }
+        guard let python = bundledPythonCore, FileManager.default.isExecutableFile(atPath: python.path) else {
+            throw failure("App 内缺少 Python Core")
         }
 
-        logger.append(logFile, "worker start command=\(command)")
-
+        logger.append(logFile, "worker start command=\(context)")
         let process = Process()
         process.executableURL = python
         process.arguments = [worker.path] + arguments
         process.environment = workerEnvironment()
+        let result: (stdout: Data, stderr: String)
+        do { result = try process.capture() }
+        catch { throw failure("Worker 启动失败：\(error.localizedDescription)") }
 
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-
-        do {
-            try process.run()
-        } catch {
-            let message = "Worker 启动失败：\(error.localizedDescription)"
-            recordError(message, context: command)
-            logger.append(logFile, message)
-            throw WorkerError.message(message)
-        }
-
-        var outData = Data()
-        var errData = Data()
-        let readGroup = DispatchGroup()
-        readGroup.enter()
-        DispatchQueue.global(qos: .utility).async {
-            outData = stdout.fileHandleForReading.readDataToEndOfFile()
-            readGroup.leave()
-        }
-        readGroup.enter()
-        DispatchQueue.global(qos: .utility).async {
-            errData = stderr.fileHandleForReading.readDataToEndOfFile()
-            readGroup.leave()
-        }
-
-        process.waitUntilExit()
-        readGroup.wait()
-
-        let outText = String(data: outData, encoding: .utf8) ?? ""
-        let errText = String(data: errData, encoding: .utf8) ?? ""
-        let jsonLine = outText.split(separator: "\n").map(String.init).last { $0.hasPrefix("{") }
-
-        if let line = jsonLine,
-           let data = line.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if (json["ok"] as? Bool) == false {
-                let message = (json["error"] as? String) ?? "任务失败"
-                recordError(message, context: command)
-                logger.append(logFile, "worker failed command=\(command) exit=\(process.terminationStatus) message=\(message)")
-                throw WorkerError.message(message)
+        let output = String(decoding: result.stdout, as: UTF8.self)
+        let last = output.split(whereSeparator: \.isNewline).last ?? ""
+        let json = (try? JSONSerialization.jsonObject(with: Data(last.utf8))) as? [String: Any]
+        let exit = process.terminationStatus
+        // A progress event is not a final success response, even if it is valid JSON.
+        guard exit == 0, let json, json["ok"] as? Bool == true else {
+            var parts: [String] = []
+            if let reason = json?["error"] as? String, !reason.isEmpty { parts.append(reason) }
+            if !result.stderr.isEmpty && !parts.contains(result.stderr) { parts.append(result.stderr) }
+            if parts.isEmpty {
+                // Never dump arbitrary JSON: it can contain user voice libraries or transcripts.
+                if json == nil, !last.isEmpty, !last.hasPrefix("{"), !last.hasPrefix("[") {
+                    parts.append(String(last))
+                } else {
+                    parts.append("处理进程未返回有效结果（退出码 \(exit)）")
+                }
             }
-            logger.append(logFile, "worker done command=\(command) exit=\(process.terminationStatus)")
-            return json
+            throw failure(parts.joined(separator: "\n"), exit: exit)
         }
-
-        let combined = (errText + "\n" + outText).trimmingCharacters(in: .whitespacesAndNewlines)
-        let message = combined.isEmpty ? "Worker 返回异常（exit \(process.terminationStatus)）" : combined
-        recordError(message, context: command)
-        logger.append(logFile, "worker parse failure command=\(command) exit=\(process.terminationStatus) message=\(message)")
-        throw WorkerError.message(message)
+        logger.append(logFile, "worker done command=\(context) exit=0")
+        return json
     }
 
     private func mutateTask(_ id: UUID, stems: [String: String] = [:], status: String, detail: String, rawError: String? = nil, output: String? = nil) {
@@ -446,11 +302,10 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.logger.append("app.log", "task done mode=\(mode.rawValue) ext=.\(url.pathExtension.lowercased())")
                     self.mutateTask(id, stems: output.stems, status: "完成", detail: "已完成", output: output.path)
                 } catch {
-                    let raw = self.logger.sanitize(error.localizedDescription)
-                    let friendly = AppState.friendlyErrorMessage(raw)
+                    let failure = error as? DiagnosticFailure ?? self.logger.failure(error.localizedDescription, context: "task \(mode.rawValue)")
+                    let friendly = failure.summary
                     DispatchQueue.main.async { self.lastTaskSummary = summary + " · 失败" }
-                    self.recordError(raw, context: "task \(mode.rawValue)")
-                    self.mutateTask(id, status: "失败", detail: friendly, rawError: raw)
+                    self.mutateTask(id, status: "失败", detail: friendly, rawError: failure.detail)
                 }
             }
         }
@@ -525,7 +380,7 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 guard let checks = doctor["checks"] as? [String: Bool],
                       let core = doctor["core_ready"] as? Bool, let ready = doctor["ready"] as? Bool,
                       [whisper, asr, qwen, mel, qrun, sep].allSatisfy({ $0["installed"] is Bool }) else {
-                    throw WorkerError.message("环境检查结果不完整，请重新检查。")
+                    throw self.logger.failure("环境检查结果不完整，请重新检查。", context: "doctor", file: "worker.log")
                 }
                 DispatchQueue.main.async {
                     self.doctorChecks = checks
@@ -639,7 +494,6 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.runtimeBusy = nil
                     self.modelStatusMessage = message
                 }
-                self.recordError(message, context: "runtime-install \(kind)")
             }
         }
     }
@@ -681,7 +535,6 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                         self.batchProgress = "\(label) 失败：\(message)"
                         self.refreshEnvironment()
                     }
-                    self.recordError(message, context: "install-all \(kind)")
                     return
                 }
             }
@@ -820,10 +673,9 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.lastVoiceOutput = output
                 }
             } catch {
-                let raw = self.logger.sanitize(error.localizedDescription)
-                let friendly = AppState.friendlyErrorMessage(raw)
-                self.recordError(raw, context: "task 声音克隆")
-                self.mutateTask(taskID, status: "失败", detail: friendly, rawError: raw)
+                let failure = error as? DiagnosticFailure ?? self.logger.failure(error.localizedDescription, context: "task 声音克隆")
+                let friendly = failure.summary
+                self.mutateTask(taskID, status: "失败", detail: friendly, rawError: failure.detail)
                 DispatchQueue.main.async {
                     self.voiceBusy = false
                     self.voiceStatus = friendly
@@ -868,7 +720,7 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
             previewPlayer = nil
             previewPath = nil
             previewIsPlaying = false
-            previewStatus = "试听失败：" + error.localizedDescription
+            previewStatus = "试听失败：" + logger.failure(error.localizedDescription, context: "preview").summary
         }
     }
 
@@ -912,15 +764,13 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     func makeDiagnosticReport() -> String {
         let pythonOK = bundledPythonCore.map { FileManager.default.isExecutableFile(atPath: $0.path) } ?? false
-        let recent = (
-            logger.tail("app.log", lines: 8) +
-            logger.tail("worker.log", lines: 8) +
-            logger.tail("install.log", lines: 8)
-        ).suffix(18).joined(separator: "\n")
+        let recent = ["app.log", "worker.log", "install.log", "resolve.log"].flatMap { file in
+            logger.tail(file, lines: 8).map { "[\(file)] \($0)" }
+        }.joined(separator: "\n")
 
         return """
         SPP Audio Studio Diagnostic Report
-        Version: \(appVersion)
+        Version: \(appVersion) (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"))
         macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)
         Architecture: \(architectureName)
 
@@ -939,6 +789,11 @@ final class AppState: NSObject, ObservableObject, AVAudioPlayerDelegate {
         Runtime: \(separatorInstalled ? "Installed" : "Missing")
         Runtime Source: \(separatorSource)
         FFmpeg: \((doctorChecks["mel_ffmpeg"] ?? false) ? "OK" : "Missing")
+
+        Whisper:
+        Model: \(whisperInstalled ? "Installed" : "Missing")
+        Runtime: \(asrRuntimeInstalled ? "Installed" : "Missing")
+        Runtime Source: \(asrRuntimeSource)
 
         Last Task:
         \(lastTaskSummary)

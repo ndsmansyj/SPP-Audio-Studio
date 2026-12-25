@@ -465,7 +465,12 @@ private struct DiagnosticActions: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("诊断报告默认隐藏用户名、完整路径和声音克隆文案。")
+            if !state.lastError.isEmpty {
+                Text("最近错误 · " + state.lastError)
+                    .font(AppUI.caption).foregroundStyle(AppUI.tone)
+                    .lineLimit(2).textSelection(.enabled).help(state.lastError)
+            }
+            Text("复制前会隐藏本机路径、配音文案和常见凭据。分享前请检查报告内容。")
                 .font(AppUI.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {

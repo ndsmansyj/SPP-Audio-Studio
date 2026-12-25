@@ -41,10 +41,15 @@ struct Library: Decodable, Equatable {
 let resolvePreferences = UserDefaults(suiteName: "studio.spp.resolveaudio")!
 
 func request(_ data: Data) throws -> Library {
-    let job = Process(), input = Pipe(), output = Pipe()
-    guard let resources = Bundle.main.resourceURL else {
-        throw NSError(domain:"SPP",code:1,userInfo:[NSLocalizedDescriptionKey:"工作台资源不可用"])
+    let request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    let action = request["action"] as? String ?? "unknown"
+    let inputs = ["text", "transcript", "title", "name"].compactMap { request[$0] as? String }
+    func failure(_ text: String, exit: Int32? = nil) -> DiagnosticFailure {
+        DiagnosticLogger.shared.failure(text, context: "Resolve \(action)", file: "resolve.log",
+                                        exit: exit, privateValues: inputs)
     }
+    let job = Process()
+    guard let resources = Bundle.main.resourceURL else { throw failure("工作台资源不可用") }
     let bridge = resources.appendingPathComponent("resolve/bridge.py")
     job.executableURL = resources.appendingPathComponent("runtime/python/bin/python3.11")
     var env = ProcessInfo.processInfo.environment
@@ -56,21 +61,27 @@ func request(_ data: Data) throws -> Library {
     env["PYTHONUTF8"] = "1"
     job.environment = env
     job.arguments = ["-B", bridge.path]
-    job.standardInput = input
-    job.standardOutput = output
-    job.standardError = output
-    try job.run()
-    input.fileHandleForWriting.write(data)
-    input.fileHandleForWriting.closeFile()
-    let result = output.fileHandleForReading.readDataToEndOfFile()
-    job.waitUntilExit()
-    guard job.terminationStatus == 0 else {
-        throw NSError(domain:"SPP", code:1, userInfo:[NSLocalizedDescriptionKey:String(decoding:result, as:UTF8.self)])
+    let result: (stdout: Data, stderr: String)
+    do { result = try job.capture(input: data) }
+    catch { throw failure("无法启动达芬奇桥接：\(error.localizedDescription)") }
+    let status = job.terminationStatus
+    guard status == 0 else {
+        throw failure(result.stderr.isEmpty ? "达芬奇桥接异常退出（退出码 \(status)）" : result.stderr, exit: status)
     }
-    return try JSONDecoder().decode(Library.self, from:result)
+    do { return try JSONDecoder().decode(Library.self, from: result.stdout) }
+    catch {
+        // stdout can hold the full project library. Never put it in diagnostics.
+        let reason = "达芬奇返回的数据格式异常，请刷新项目"
+        throw failure(result.stderr.isEmpty ? reason : reason + "\n" + result.stderr, exit: status)
+    }
 }
 
 @MainActor final class ResolveModel: ObservableObject {
+    @discardableResult
+    func report(_ text: String, action: String) -> String {
+        DiagnosticLogger.shared.failure(text, context: "Resolve " + action, file: "resolve.log").summary
+    }
+
     @Published var showVoices = false
     @Published var search = ""
     @Published var filter = 0
@@ -194,10 +205,10 @@ func request(_ data: Data) throws -> Library {
         stop()
         do {
             let audio = try AVAudioPlayer(contentsOf: URL(fileURLWithPath:path))
-            guard audio.play() else { message = "无法播放"; return }
+            guard audio.play() else { message = report("无法播放", action: "preview"); return }
             player = audio
             playing = path
-        } catch { message = error.localizedDescription }
+        } catch { message = report(error.localizedDescription, action: "preview") }
     }
     private var revision = 0
     private var backgroundRefresh = false
@@ -806,11 +817,11 @@ struct ResolveWorkspace: View {
                 let url = NSWorkspace.shared.urlForApplication(
                     withBundleIdentifier: "com.blackmagic-design.DaVinciResolve")
             else {
-                m.message = "没有找到 DaVinci Resolve，请先安装达芬奇。"
+                m.message = m.report("没有找到 DaVinci Resolve，请先安装达芬奇。", action: "launch")
                 return
             }
             NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
-                if let error { DispatchQueue.main.async { m.message = error.localizedDescription } }
+                if let error { DispatchQueue.main.async { m.message = m.report(error.localizedDescription, action: "launch") } }
             }
         } else {
             m.send("refresh")
@@ -1073,7 +1084,7 @@ struct ResolveWorkspace: View {
                 studio: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser)
             do {
                 _ = try await Task.detached { try install.prepare() }.value
-            } catch { menuIssue = error.localizedDescription }
+            } catch { menuIssue = m.report(error.localizedDescription, action: "install-menu") }
         }
         .alert("存为声音模板", isPresented: $saving) {
             TextField("模板名称", text: $voiceTitle)

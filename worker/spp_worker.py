@@ -459,8 +459,21 @@ def bridge_clone(ref_audio: Path, text: str, ref_text: str, output_dir: Path,
     marker = "RESULT_JSON="
     result_line = next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)), None)
     if proc.returncode != 0 or not result_line:
-        msg = (proc.stderr + "\n" + proc.stdout).strip()
-        raise RuntimeError(msg[-2500:] or "Qwen 克隆失败")
+        # An engine may echo the input or a saved template. Mask it before
+        # truncation, including for the local failed-task history and Resolve.
+        def private_error(value: str) -> str:
+            for field in (text, ref_text):
+                if field:
+                    value = value.replace(field, "<private>")
+                    for line in field.splitlines():
+                        if line.strip():
+                            value = value.replace(line.strip(), "<private>")
+            return value.strip()
+
+        stderr = private_error(proc.stderr)
+        stdout = private_error("\n".join(line for line in proc.stdout.splitlines() if not line.startswith(marker)))
+        detail = "\n".join(filter(None, (stderr[-2000:], stdout[-500:])))
+        raise RuntimeError(detail or f"Qwen 克隆失败（退出码 {proc.returncode}）")
     return json.loads(result_line[len(marker):])
 
 

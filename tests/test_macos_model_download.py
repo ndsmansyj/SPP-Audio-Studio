@@ -181,6 +181,20 @@ class DownloadRecoveryTests(unittest.TestCase):
             self.assertEqual(env_after["asr_model"], q4_dir)
             self.assertEqual(env_after["asr_model_source"], "managed")
 
+    def test_clone_failure_masks_text_before_truncation(self):
+        base = Path(self.tmp.name)
+        cfg = dict(qwen_model=base, qwen_runtime_installed=True, qwen_python=base/'python',
+                   asr_python='', asr_model='', asr_python_source='linked', qwen_python_source='linked')
+        text = '秘密文案' * 800
+        ref = '私有模板原话'
+        proc = SimpleNamespace(returncode=1, stderr='Permission denied', stdout=text + ref)
+        with patch.object(worker, 'resolve_environment', return_value=cfg), patch.object(worker, 'run_capture', return_value=proc):
+            with self.assertRaises(RuntimeError) as error:
+                worker.bridge_clone(base/'ref.wav', text, ref, base, .9, 1, 50, 1.05)
+        self.assertNotIn('秘密文案', str(error.exception))
+        self.assertNotIn(ref, str(error.exception))
+        self.assertIn('Permission denied', str(error.exception))
+
     def test_qwen_bridge_transcribe_parses_marker_and_handles_empty_and_timeout(self):
         import subprocess
         bridge_path = Path(__file__).resolve().parents[1] / "worker" / "qwen_bridge.py"
