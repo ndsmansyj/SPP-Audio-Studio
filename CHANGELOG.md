@@ -2,6 +2,14 @@
 
 This file tracks public, user-facing changes. Internal RC test notes and handoff documents are intentionally kept out of the public project tree.
 
+## 1.0.6 — 2026-12-26 (macOS)
+
+- Integrate Resolve voiceover in the Studio window with a self-installing menu, quick help and project-specific drafts.
+- Add microphone recording, separate file lists, stem playback, waveform views and component diagnostics.
+- Use managed FFmpeg for reference transcription. Explain missing Resolve APIs and protect custom menu scripts.
+- Keep existing voice libraries on upgrade. New Mac installations start with an empty library and use your own authorized references.
+- Relocate Python configuration and remove build-machine paths and caches from distribution.
+
 ## 1.0.5 — 2026-12-08 (macOS)
 
 ### macOS
