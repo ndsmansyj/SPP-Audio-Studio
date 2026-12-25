@@ -5,7 +5,7 @@
 | 平台 | 正式版本 | 下载 |
 | --- | --- | --- |
 | Windows 10 / 11 x64 | **1.0.4** | [完整便携 ZIP](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.4/SPPAudioStudio-1.0.4-win-x64.zip) · [Release / SHA-256](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.4) |
-| macOS 14+ Apple Silicon | **1.0.5** | [DMG](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.5/SPP-Audio-Studio-1.0.5.dmg) |
+| macOS 14+ Apple Silicon | **1.0.6（128）** | [DMG](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/download/v1.0.6/SPP-Audio-Studio-1.0.6-128.dmg) · [Release / SHA-256](https://github.com/ndsmansyj/SPP-Audio-Studio/releases/tag/v1.0.6) |
 
 Windows 请完整解压到新目录，运行根目录的 `SPP Audio Studio.exe`。用户数据目录中的模型、模板和历史会保留；不要复制旧版 `app/` 或 `worker/` 覆盖新版文件。如果此前选择了便携模型存储，请保留旧目录，并在「模型与环境」中链接原有模型文件夹；旧目录下的 `out/` 输出也请保留。
 
@@ -19,7 +19,7 @@ Windows 请完整解压到新目录，运行根目录的 `SPP Audio Studio.exe`�
 
 ## 开发入口
 
-[SPP Audio Studio 达芬奇配音 · 安装、切换和验证](docs/resolve-integration.md)　适用于本分支的 macOS 1.0.6（128）。[查看本次更新](README.md#macos-106128更新重点)
+[SPP Audio Studio 达芬奇配音 · 安装、切换和验证](docs/resolve-integration.md)　适用于macOS 1.0.6（128）。[查看本次更新](README.md#macos-106128更新重点)
 
 Windows UI 位于 `windows/src/SPPAudioStudio.Windows/`；任务与进程协议位于 `windows/src/SPPAudioStudio.Core/`；运行环境、模型和音频任务位于 `windows/worker/`。
 
